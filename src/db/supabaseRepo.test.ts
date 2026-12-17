@@ -432,3 +432,36 @@ test('Missing Supabase table error throws SupabaseSchemaError for clean PostgreS
   );
 });
 
+test('Legacy mayank admin row migrates to admin/Admin@123 and env admin credentials also authenticate', async () => {
+  const { hashPassword } = await import('../lib/serverAuth.ts');
+  const client = createFakeSupabaseClient();
+  const oldCred = hashPassword('old-template-pass');
+  await client.from('admin_credentials').insert({
+    username: 'mayank',
+    display_name: 'Legacy Admin',
+    email: 'mayank@campus.edu',
+    password_salt: oldCred.salt,
+    password_hash: oldCred.hash,
+  });
+
+  const adminLogin = await sbAuthenticateAdmin('admin', 'Admin@123', client);
+  assert.equal(adminLogin.authenticated, true);
+  assert.equal(adminLogin.account?.username, 'admin');
+
+  const prevUser = process.env.ADMIN_PORTAL_USERNAME;
+  const prevPass = process.env.ADMIN_PORTAL_PASSCODE;
+  process.env.ADMIN_PORTAL_USERNAME = 'mayank';
+  process.env.ADMIN_PORTAL_PASSCODE = 'Myank@123';
+  try {
+    const envLogin = await sbAuthenticateAdmin('mayank', 'Myank@123', client);
+    assert.equal(envLogin.authenticated, true);
+    assert.equal(envLogin.account?.username, 'mayank');
+  } finally {
+    if (prevUser === undefined) delete process.env.ADMIN_PORTAL_USERNAME;
+    else process.env.ADMIN_PORTAL_USERNAME = prevUser;
+    if (prevPass === undefined) delete process.env.ADMIN_PORTAL_PASSCODE;
+    else process.env.ADMIN_PORTAL_PASSCODE = prevPass;
+  }
+});
+
+

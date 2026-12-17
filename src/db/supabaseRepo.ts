@@ -169,19 +169,96 @@ function assertNoSupabaseError(
   }
 }
 
+export function matchesEnvAdminCredentials(
+  identifier: string,
+  password: string
+): AdminAccountSummary | null {
+  const envUser = process.env.ADMIN_PORTAL_USERNAME?.trim();
+  const envPass = process.env.ADMIN_PORTAL_PASSCODE?.trim();
+  if (!envUser || !envPass) return null;
+
+  const norm = identifier.trim().toLowerCase();
+  if (norm !== envUser.toLowerCase() || password !== envPass) {
+    return null;
+  }
+
+  return {
+    id: 1,
+    username: envUser,
+    displayName: `Chief Administrator · ${envUser}`,
+    email: 'admin@campus.edu',
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 export async function sbEnsureDefaultAdminSeeded(
   client: SupabaseClient = getSupabaseClient()
 ): Promise<AdminAccountSummary> {
   const { data: existing, error } = await client
     .from('admin_credentials')
     .select('*')
-    .order('id', { ascending: true })
-    .limit(1);
+    .order('id', { ascending: true });
 
   assertNoSupabaseError(error, 'admin_credentials select');
 
-  if (existing && existing.length > 0) {
-    const row = existing[0] as SupabaseAdminRow;
+  const rows = (existing ?? []) as SupabaseAdminRow[];
+  if (rows.length > 0) {
+    const adminRow = rows.find((r) => r.username.toLowerCase() === 'admin');
+    const legacyMayankRow =
+      !adminRow && rows.find((r) => r.username.toLowerCase() === 'mayank');
+
+    if (legacyMayankRow) {
+      const cred = hashPassword('Admin@123');
+      const { data: migrated, error: migErr } = await client
+        .from('admin_credentials')
+        .update({
+          username: 'admin',
+          display_name: 'Chief Administrator · Admin',
+          email: 'admin@campus.edu',
+          password_salt: cred.salt,
+          password_hash: cred.hash,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', legacyMayankRow.id)
+        .select('*');
+      assertNoSupabaseError(migErr, 'admin_credentials legacy migrate');
+      const row = (migrated?.[0] as SupabaseAdminRow | undefined) ?? legacyMayankRow;
+      return {
+        id: row.id,
+        username: row.username,
+        displayName: row.display_name,
+        email: row.email,
+        updatedAt: row.updated_at ?? null,
+      };
+    }
+
+    if (
+      adminRow &&
+      (verifyPassword('Admin@1234', adminRow.password_salt, adminRow.password_hash) ||
+        verifyPassword('eduflow-admin-2026', adminRow.password_salt, adminRow.password_hash))
+    ) {
+      const cred = hashPassword('Admin@123');
+      const { data: upgraded, error: upgErr } = await client
+        .from('admin_credentials')
+        .update({
+          password_salt: cred.salt,
+          password_hash: cred.hash,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', adminRow.id)
+        .select('*');
+      assertNoSupabaseError(upgErr, 'admin_credentials password upgrade');
+      const row = (upgraded?.[0] as SupabaseAdminRow | undefined) ?? adminRow;
+      return {
+        id: row.id,
+        username: row.username,
+        displayName: row.display_name,
+        email: row.email,
+        updatedAt: row.updated_at ?? null,
+      };
+    }
+
+    const row = adminRow ?? rows[0];
     return {
       id: row.id,
       username: row.username,
@@ -254,25 +331,28 @@ export async function sbAuthenticateAdmin(
       normalized === 'adm-001'
   );
 
-  if (!matched) return { authenticated: false };
+  if (
+    matched &&
+    verifyPassword(password, matched.password_salt, matched.password_hash)
+  ) {
+    return {
+      authenticated: true,
+      account: {
+        id: matched.id,
+        username: matched.username,
+        displayName: matched.display_name,
+        email: matched.email,
+        updatedAt: matched.updated_at ?? null,
+      },
+    };
+  }
 
-  const ok = verifyPassword(
-    password,
-    matched.password_salt,
-    matched.password_hash
-  );
-  if (!ok) return { authenticated: false };
+  const envMatch = matchesEnvAdminCredentials(identifier, password);
+  if (envMatch) {
+    return { authenticated: true, account: envMatch };
+  }
 
-  return {
-    authenticated: true,
-    account: {
-      id: matched.id,
-      username: matched.username,
-      displayName: matched.display_name,
-      email: matched.email,
-      updatedAt: matched.updated_at ?? null,
-    },
-  };
+  return { authenticated: false };
 }
 
 export async function sbFindAdminByIdentifier(

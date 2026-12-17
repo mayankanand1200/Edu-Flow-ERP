@@ -46,6 +46,7 @@ import {
   type AdminAccountSummary,
   type PortalRoleSummary,
   isSupabaseSchemaError,
+  matchesEnvAdminCredentials,
   sbAuthenticateAdmin,
   sbAuthenticatePortalRoleAccount,
   sbAuthenticateStudent,
@@ -190,11 +191,66 @@ export async function ensureDefaultAdminSeeded(): Promise<AdminAccountSummary> {
         const existing = await db
           .select()
           .from(adminCredentials)
-          .orderBy(asc(adminCredentials.id))
-          .limit(1);
+          .orderBy(asc(adminCredentials.id));
 
         if (existing.length > 0) {
-          const row = existing[0];
+          const adminRow = existing.find(
+            (r) => r.username.toLowerCase() === 'admin'
+          );
+          const legacyMayankRow =
+            !adminRow &&
+            existing.find((r) => r.username.toLowerCase() === 'mayank');
+
+          if (legacyMayankRow) {
+            const cred = hashPassword('Admin@123');
+            const [migrated] = await db
+              .update(adminCredentials)
+              .set({
+                username: 'admin',
+                displayName: 'Chief Administrator · Admin',
+                email: 'admin@campus.edu',
+                passwordSalt: cred.salt,
+                passwordHash: cred.hash,
+                updatedAt: new Date(),
+              })
+              .where(eq(adminCredentials.id, legacyMayankRow.id))
+              .returning();
+            const row = migrated ?? legacyMayankRow;
+            return {
+              id: row.id,
+              username: row.username,
+              displayName: row.displayName,
+              email: row.email,
+              updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
+            };
+          }
+
+          if (
+            adminRow &&
+            (verifyPassword('Admin@1234', adminRow.passwordSalt, adminRow.passwordHash) ||
+              verifyPassword('eduflow-admin-2026', adminRow.passwordSalt, adminRow.passwordHash))
+          ) {
+            const cred = hashPassword('Admin@123');
+            const [upgraded] = await db
+              .update(adminCredentials)
+              .set({
+                passwordSalt: cred.salt,
+                passwordHash: cred.hash,
+                updatedAt: new Date(),
+              })
+              .where(eq(adminCredentials.id, adminRow.id))
+              .returning();
+            const row = upgraded ?? adminRow;
+            return {
+              id: row.id,
+              username: row.username,
+              displayName: row.displayName,
+              email: row.email,
+              updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
+            };
+          }
+
+          const row = adminRow ?? existing[0];
           return {
             id: row.id,
             username: row.username,
@@ -281,30 +337,28 @@ export async function authenticateAdmin(
           normalized === 'adm-001'
       );
 
-      if (!matched) {
-        return { authenticated: false };
+      if (
+        matched &&
+        verifyPassword(password, matched.passwordSalt, matched.passwordHash)
+      ) {
+        return {
+          authenticated: true,
+          account: {
+            id: matched.id,
+            username: matched.username,
+            displayName: matched.displayName,
+            email: matched.email,
+            updatedAt: matched.updatedAt ? matched.updatedAt.toISOString() : null,
+          },
+        };
       }
 
-      const passwordMatches = verifyPassword(
-        password,
-        matched.passwordSalt,
-        matched.passwordHash
-      );
-
-      if (!passwordMatches) {
-        return { authenticated: false };
+      const envMatch = matchesEnvAdminCredentials(identifier, password);
+      if (envMatch) {
+        return { authenticated: true, account: envMatch };
       }
 
-      return {
-        authenticated: true,
-        account: {
-          id: matched.id,
-          username: matched.username,
-          displayName: matched.displayName,
-          email: matched.email,
-          updatedAt: matched.updatedAt ? matched.updatedAt.toISOString() : null,
-        },
-      };
+      return { authenticated: false };
     },
     () => memAuthenticateAdmin(identifier, password)
   );

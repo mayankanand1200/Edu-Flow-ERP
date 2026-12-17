@@ -1,7 +1,11 @@
 import { createInitialInstitutionalData } from '../core/blueprintData.ts';
 import type { StudentRecord } from '../core/types.ts';
 import { hashPassword, verifyPassword } from '../lib/serverAuth.ts';
-import type { AdminAccountSummary, PortalRoleSummary } from './supabaseRepo.ts';
+import {
+  type AdminAccountSummary,
+  type PortalRoleSummary,
+  matchesEnvAdminCredentials,
+} from './supabaseRepo.ts';
 
 interface MemAdminRecord extends AdminAccountSummary {
   passwordSalt: string;
@@ -97,12 +101,18 @@ export function memAuthenticateAdmin(
     memAdmin.username.toLowerCase() === norm ||
     memAdmin.email.toLowerCase() === norm ||
     norm === 'adm-001';
-  if (!matches) return { authenticated: false };
-  if (!verifyPassword(password, memAdmin.passwordSalt, memAdmin.passwordHash)) {
-    return { authenticated: false };
+  if (
+    matches &&
+    verifyPassword(password, memAdmin.passwordSalt, memAdmin.passwordHash)
+  ) {
+    const { passwordSalt: _s, passwordHash: _h, ...summary } = memAdmin;
+    return { authenticated: true, account: summary };
   }
-  const { passwordSalt: _s, passwordHash: _h, ...summary } = memAdmin;
-  return { authenticated: true, account: summary };
+  const envMatch = matchesEnvAdminCredentials(identifier, password);
+  if (envMatch) {
+    return { authenticated: true, account: envMatch };
+  }
+  return { authenticated: false };
 }
 
 export function memFindAdmin(identifier: string): AdminAccountSummary | null {
