@@ -1,0 +1,6 @@
+{
+  "name": "CampusSwarm — AI Multi-Agent Academic Platform",
+  "description": "Autonomous multi-agent swarm platform for university and academic management automation, featuring a centralized Supervisor Agent, 8 domain-specific AI agents, deterministic tool engines, and role-based entry portals.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
