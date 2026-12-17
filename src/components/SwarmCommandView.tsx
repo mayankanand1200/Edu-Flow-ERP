@@ -70,7 +70,7 @@ export function SwarmCommandView({
                 rows={3}
                 value={promptDraft}
                 onChange={(e) => onChangePromptDraft(e.target.value)}
-                placeholder="Ask the Supervisor Agent to route across Attendance, Exams, Timetable, Library, Placement, RAG Notes, or Admin Analytics..."
+                placeholder="mayank"
                 className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-950"
               />
               <button

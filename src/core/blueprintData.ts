@@ -841,7 +841,7 @@ export function createInitialInstitutionalData(): InstitutionalSnapshot {
         severity: 'critical',
         title: 'Overdue Library Book Fine Accrued',
         message:
-          'Designing Data-Intensive Applications (LON-501) is 5 days overdue. Current accrued fine: $75.00.',
+          'Designing Data-Intensive Applications (LON-501) is 5 days overdue. Current accrued fine: ₹75.00.',
       },
     ],
     auditLogs: [
@@ -865,7 +865,7 @@ export function createInitialInstitutionalData(): InstitutionalSnapshot {
         action: 'LEDGER_RECONCILIATION',
         targetResource: 'FIN-LEDGER-SEM6',
         outcome: 'Allowed',
-        details: 'Reconciled tuition ledger across 4 departments ($4,250 pending balance).',
+        details: 'Reconciled tuition ledger across 4 departments (₹4,250 pending balance).',
       },
     ],
   };

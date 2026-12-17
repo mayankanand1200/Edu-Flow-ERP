@@ -1351,7 +1351,7 @@ export async function createApp(): Promise<express.Express> {
         action: 'ADMIN_STUDENT_UPDATED',
         targetResource: result.student.id,
         outcome: 'Allowed',
-        details: `Updated student ${result.student.name} (Status: ${result.student.accountStatus}, Fee: $${result.student.feeBalance}).`,
+        details: `Updated student ${result.student.name} (Status: ${result.student.accountStatus}, Fee: ₹${result.student.feeBalance}).`,
       });
       persistSnapshot();
 
@@ -2114,8 +2114,8 @@ export async function createApp(): Promise<express.Express> {
         recipientRole: 'student',
         recipientId: loan.studentId,
         severity: 'warning',
-        title: `Library Return Finalized — Fine $${fine.fineAmount}`,
-        message: `${loan.bookTitle} returned ${fine.daysOverdue} days past due date. Fine settled: $${fine.fineAmount}.`,
+        title: `Library Return Finalized — Fine ₹${fine.fineAmount}`,
+        message: `${loan.bookTitle} returned ${fine.daysOverdue} days past due date. Fine settled: ₹${fine.fineAmount}.`,
       });
     }
 
@@ -2126,7 +2126,7 @@ export async function createApp(): Promise<express.Express> {
       action: 'RFID_BOOK_RETURN',
       targetResource: `${loan.id} (${loan.studentId})`,
       outcome: 'Allowed',
-      details: `Returned '${loan.bookTitle}' with calculated fine $${fine.fineAmount}.`,
+      details: `Returned '${loan.bookTitle}' with calculated fine ₹${fine.fineAmount}.`,
     });
     persistSnapshot();
 
@@ -2164,7 +2164,7 @@ export async function createApp(): Promise<express.Express> {
       action: 'LEDGER_FEE_RECONCILE',
       targetResource: student.id,
       outcome: 'Allowed',
-      details: `Reconciled $${settledAmount} tuition fee balance for ${student.name}.`,
+      details: `Reconciled ₹${settledAmount} tuition fee balance for ${student.name}.`,
     });
     persistSnapshot();
 
@@ -2635,7 +2635,7 @@ export async function createApp(): Promise<express.Express> {
       const below75Count = store.attendance.filter(
         (a) => calculateSubjectAttendance(a).belowThreshold
       ).length;
-      userPrompt = `Focus: ${topic || 'Campus Academic & Financial Briefing'}\nInstitutional Snapshot: ${store.students.length} students, ${store.faculty.length} faculty, ${store.courses.length} courses, $${pendingFees} pending tuition fees, ${below75Count} attendance records below 75%, ${store.auditLogs.length} audit log events.\nWrite a crisp 3-part executive summary covering Academic Health, Fee Ledger Status, and Compliance Risks.`;
+      userPrompt = `Focus: ${topic || 'Campus Academic & Financial Briefing'}\nInstitutional Snapshot: ${store.students.length} students, ${store.faculty.length} faculty, ${store.courses.length} courses, ₹${pendingFees} pending tuition fees, ${below75Count} attendance records below 75%, ${store.auditLogs.length} audit log events.\nWrite a crisp 3-part executive summary covering Academic Health, Fee Ledger Status, and Compliance Risks.`;
     }
 
     const candidates = [MODEL_NAME, 'gemini-3.5-flash-lite'];

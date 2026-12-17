@@ -919,7 +919,7 @@ export function OperationsPortalView({
             <div className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 p-5">
               <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Accrued Library Fine</div>
               <div className="mt-2 font-mono text-2xl font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                ${activeFineTotal.toFixed(2)}
+                ₹{activeFineTotal.toFixed(2)}
               </div>
               <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {studentLoans.filter((l) => l.status !== 'Returned').length} Active Loans
@@ -1081,7 +1081,7 @@ export function OperationsPortalView({
                     type="text"
                     value={ragQuery}
                     onChange={(e) => setRagQuery(e.target.value)}
-                    placeholder="Search syllabi (e.g. Raft, LR(1), RAG)..."
+                    placeholder="mayank"
                     className="w-full rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950 py-2 pl-9 pr-3 text-sm text-slate-900 dark:text-slate-100 focus:border-sky-600 focus:bg-white focus:outline-none dark:focus:bg-slate-950"
                   />
                 </div>
@@ -1377,18 +1377,21 @@ export function OperationsPortalView({
                     aria-label="Time slot"
                     value={slotTime}
                     onChange={(e) => setSlotTime(e.target.value)}
+                    placeholder="mayank"
                     className="rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950 px-2.5 py-2 font-mono text-xs text-slate-900 dark:text-slate-100"
                   />
                   <input
                     aria-label="Course code"
                     value={slotCourse}
                     onChange={(e) => setSlotCourse(e.target.value)}
+                    placeholder="mayank"
                     className="rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950 px-2.5 py-2 font-mono text-xs text-slate-900 dark:text-slate-100"
                   />
                   <input
                     aria-label="Room ID"
                     value={slotRoom}
                     onChange={(e) => setSlotRoom(e.target.value)}
+                    placeholder="mayank"
                     className="rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950 px-2.5 py-2 font-mono text-xs text-slate-900 dark:text-slate-100"
                   />
                 </div>
@@ -1411,7 +1414,7 @@ export function OperationsPortalView({
                     value={slotCapacity}
                     onChange={(e) => setSlotCapacity(e.target.value)}
                     className="w-24 rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950 px-2.5 py-2 font-mono text-xs text-slate-900 dark:text-slate-100"
-                    placeholder="Cap"
+                    placeholder="mayank"
                   />
                   <input
                     aria-label="Student count"
@@ -1419,7 +1422,7 @@ export function OperationsPortalView({
                     value={slotStudents}
                     onChange={(e) => setSlotStudents(e.target.value)}
                     className="w-24 rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950 px-2.5 py-2 font-mono text-xs text-slate-900 dark:text-slate-100"
-                    placeholder="Enrolled"
+                    placeholder="mayank"
                   />
                   <button
                     type="submit"
@@ -1487,6 +1490,7 @@ export function OperationsPortalView({
                       id="mark-course"
                       value={markCourseCode}
                       onChange={(e) => setMarkCourseCode(e.target.value)}
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950 px-3 py-2 font-mono text-xs text-slate-900 dark:text-slate-100"
                     />
                   </div>
@@ -1501,6 +1505,7 @@ export function OperationsPortalView({
                       max={40}
                       value={internalInput}
                       onChange={(e) => setInternalInput(e.target.value)}
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950 px-3 py-2 font-mono text-xs text-slate-900 dark:text-slate-100"
                     />
                   </div>
@@ -1515,6 +1520,7 @@ export function OperationsPortalView({
                       max={60}
                       value={externalInput}
                       onChange={(e) => setExternalInput(e.target.value)}
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950 px-3 py-2 font-mono text-xs text-slate-900 dark:text-slate-100"
                     />
                   </div>
@@ -1574,6 +1580,7 @@ export function OperationsPortalView({
                             min={0}
                             max={c.maxScore}
                             value={rubricScores[idx]}
+                            placeholder="mayank"
                             onChange={(e) => {
                               const next = [...rubricScores];
                               next[idx] = Number(e.target.value);
@@ -1651,7 +1658,7 @@ export function OperationsPortalView({
                 Pending Fee Ledger
               </div>
               <div className="mt-2 font-mono text-2xl font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
-                ${data.students.reduce((s, st) => s + st.feeBalance, 0).toLocaleString()}
+                ₹{data.students.reduce((s, st) => s + st.feeBalance, 0).toLocaleString()}
               </div>
               <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 PostgreSQL Live Ledger
@@ -1707,6 +1714,7 @@ export function OperationsPortalView({
                   required
                   value={adminNewUsername}
                   onChange={(e) => setAdminNewUsername(e.target.value)}
+                  placeholder="mayank"
                   className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-900 focus:border-sky-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
@@ -1724,7 +1732,7 @@ export function OperationsPortalView({
                   required
                   value={adminCurrentPassword}
                   onChange={(e) => setAdminCurrentPassword(e.target.value)}
-                  placeholder="Enter current password"
+                  placeholder="mayank"
                   className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-900 focus:border-sky-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
@@ -1741,7 +1749,7 @@ export function OperationsPortalView({
                   type="password"
                   value={adminNewPassword}
                   onChange={(e) => setAdminNewPassword(e.target.value)}
-                  placeholder="Leave blank to keep password"
+                  placeholder="mayank"
                   className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-900 focus:border-sky-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
@@ -1758,7 +1766,7 @@ export function OperationsPortalView({
                   type="password"
                   value={adminConfirmPassword}
                   onChange={(e) => setAdminConfirmPassword(e.target.value)}
-                  placeholder="Repeat new password"
+                  placeholder="mayank"
                   className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-900 focus:border-sky-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
@@ -1837,7 +1845,7 @@ export function OperationsPortalView({
                       required
                       value={newStName}
                       onChange={(e) => setNewStName(e.target.value)}
-                      placeholder="e.g. Priya Sharma"
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -1854,7 +1862,7 @@ export function OperationsPortalView({
                       required
                       value={newStRoll}
                       onChange={(e) => setNewStRoll(e.target.value)}
-                      placeholder="e.g. 12500124099"
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -1871,7 +1879,7 @@ export function OperationsPortalView({
                       required
                       value={newStEmail}
                       onChange={(e) => setNewStEmail(e.target.value)}
-                      placeholder="priya@campus.edu"
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -1909,6 +1917,7 @@ export function OperationsPortalView({
                       required
                       value={newStSemester}
                       onChange={(e) => setNewStSemester(e.target.value)}
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -1928,6 +1937,7 @@ export function OperationsPortalView({
                       required
                       value={newStCgpa}
                       onChange={(e) => setNewStCgpa(e.target.value)}
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -1936,7 +1946,7 @@ export function OperationsPortalView({
                       htmlFor="add-st-fee"
                       className="block text-xs font-medium text-slate-700 dark:text-slate-300"
                     >
-                      Pending Fee ($)
+                      Pending Fee (₹)
                     </label>
                     <input
                       id="add-st-fee"
@@ -1945,6 +1955,7 @@ export function OperationsPortalView({
                       required
                       value={newStFeeBalance}
                       onChange={(e) => setNewStFeeBalance(e.target.value)}
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -1962,7 +1973,7 @@ export function OperationsPortalView({
                       minLength={6}
                       value={newStPassword}
                       onChange={(e) => setNewStPassword(e.target.value)}
-                      placeholder="Initial login password"
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2017,6 +2028,7 @@ export function OperationsPortalView({
                       required
                       value={editStName}
                       onChange={(e) => setEditStName(e.target.value)}
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2033,6 +2045,7 @@ export function OperationsPortalView({
                       required
                       value={editStRoll}
                       onChange={(e) => setEditStRoll(e.target.value)}
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2049,6 +2062,7 @@ export function OperationsPortalView({
                       required
                       value={editStEmail}
                       onChange={(e) => setEditStEmail(e.target.value)}
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2065,6 +2079,7 @@ export function OperationsPortalView({
                       required
                       value={editStDept}
                       onChange={(e) => setEditStDept(e.target.value)}
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2083,6 +2098,7 @@ export function OperationsPortalView({
                       required
                       value={editStSemester}
                       onChange={(e) => setEditStSemester(e.target.value)}
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2102,6 +2118,7 @@ export function OperationsPortalView({
                       required
                       value={editStCgpa}
                       onChange={(e) => setEditStCgpa(e.target.value)}
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2110,7 +2127,7 @@ export function OperationsPortalView({
                       htmlFor="edit-st-backlogs"
                       className="block text-xs font-medium text-slate-700 dark:text-slate-300"
                     >
-                      Backlogs &amp; Fee ($)
+                      Backlogs &amp; Fee (₹)
                     </label>
                     <div className="mt-1 grid grid-cols-2 gap-2">
                       <input
@@ -2120,6 +2137,7 @@ export function OperationsPortalView({
                         min={0}
                         value={editStBacklogs}
                         onChange={(e) => setEditStBacklogs(e.target.value)}
+                        placeholder="mayank"
                         className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                       <input
@@ -2128,6 +2146,7 @@ export function OperationsPortalView({
                         min={0}
                         value={editStFeeBalance}
                         onChange={(e) => setEditStFeeBalance(e.target.value)}
+                        placeholder="mayank"
                         className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                     </div>
@@ -2144,7 +2163,7 @@ export function OperationsPortalView({
                       type="password"
                       value={editStPassword}
                       onChange={(e) => setEditStPassword(e.target.value)}
-                      placeholder="Leave blank to keep current"
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2205,7 +2224,7 @@ export function OperationsPortalView({
                         </td>
                         <td className="py-2 px-3 text-right font-mono text-xs tabular-nums">
                           <div className="font-semibold text-slate-900 dark:text-slate-100">
-                            ${st.feeBalance.toLocaleString()}
+                            ₹{st.feeBalance.toLocaleString()}
                           </div>
                           <div
                             className={
@@ -2402,7 +2421,7 @@ export function OperationsPortalView({
                       required
                       value={newPortalActorId}
                       onChange={(e) => setNewPortalActorId(e.target.value)}
-                      placeholder={newPortalRole === 'faculty' ? 'e.g. FAC-106' : 'e.g. COL-202'}
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2419,11 +2438,7 @@ export function OperationsPortalView({
                       required
                       value={newPortalName}
                       onChange={(e) => setNewPortalName(e.target.value)}
-                      placeholder={
-                        newPortalRole === 'faculty'
-                          ? 'e.g. Dr. Ananya Sen'
-                          : 'e.g. Prof. Vikram Mehta · Dean'
-                      }
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2440,7 +2455,7 @@ export function OperationsPortalView({
                       required
                       value={newPortalEmail}
                       onChange={(e) => setNewPortalEmail(e.target.value)}
-                      placeholder="staff@campus.edu"
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2457,7 +2472,7 @@ export function OperationsPortalView({
                       required
                       value={newPortalDept}
                       onChange={(e) => setNewPortalDept(e.target.value)}
-                      placeholder="Computer Science"
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2475,7 +2490,7 @@ export function OperationsPortalView({
                       minLength={6}
                       value={newPortalPassword}
                       onChange={(e) => setNewPortalPassword(e.target.value)}
-                      placeholder="Initial login password"
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2531,6 +2546,7 @@ export function OperationsPortalView({
                       required
                       value={editPortalName}
                       onChange={(e) => setEditPortalName(e.target.value)}
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2547,6 +2563,7 @@ export function OperationsPortalView({
                       required
                       value={editPortalEmail}
                       onChange={(e) => setEditPortalEmail(e.target.value)}
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2563,6 +2580,7 @@ export function OperationsPortalView({
                       required
                       value={editPortalDept}
                       onChange={(e) => setEditPortalDept(e.target.value)}
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2578,7 +2596,7 @@ export function OperationsPortalView({
                       type="password"
                       value={editPortalPassword}
                       onChange={(e) => setEditPortalPassword(e.target.value)}
-                      placeholder="Leave blank to keep current"
+                      placeholder="mayank"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -2863,7 +2881,7 @@ export function OperationsPortalView({
                         type="text"
                         value={noticeTitle}
                         onChange={(e) => setNoticeTitle(e.target.value)}
-                        placeholder="e.g. Semester 6 Project Demo Schedule"
+                        placeholder="mayank"
                         className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-sky-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                     </div>
@@ -2907,6 +2925,7 @@ export function OperationsPortalView({
                           type="text"
                           value={noticeAudience}
                           onChange={(e) => setNoticeAudience(e.target.value)}
+                          placeholder="mayank"
                           className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                         />
                       </div>
@@ -2923,7 +2942,7 @@ export function OperationsPortalView({
                         rows={3}
                         value={noticeSummary}
                         onChange={(e) => setNoticeSummary(e.target.value)}
-                        placeholder="Provide dates, venue, or compliance instructions..."
+                        placeholder="mayank"
                         className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-sky-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                     </div>
@@ -3231,7 +3250,7 @@ export function OperationsPortalView({
                       Active Loans &amp; Overdue Fine Calculator
                     </h3>
                     <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      Agent 6 · Exact timestamp diff × $15/day fine engine
+                      Agent 6 · Exact timestamp diff × ₹15/day fine engine
                     </p>
                   </div>
                   <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
@@ -3250,7 +3269,7 @@ export function OperationsPortalView({
                               <span className="font-mono">{loan.studentId}</span> · Due{' '}
                               <span className="font-mono">{loan.dueDate.slice(0, 10)}</span> · Fine:{' '}
                               <span className="font-mono font-semibold text-slate-900 tabular-nums dark:text-slate-100">
-                                ${(loan.status === 'Returned' ? loan.calculatedFine : fine.fineAmount).toFixed(2)}
+                                ₹{(loan.status === 'Returned' ? loan.calculatedFine : fine.fineAmount).toFixed(2)}
                               </span>{' '}
                               ·{' '}
                               <span
@@ -3280,7 +3299,7 @@ export function OperationsPortalView({
                                     actorId: actorId ?? 'COL-201',
                                   },
                                   () =>
-                                    `Returned '${loan.bookTitle}'. Calculated fine: $${fine.fineAmount.toFixed(2)}.`
+                                    `Returned '${loan.bookTitle}'. Calculated fine: ₹${fine.fineAmount.toFixed(2)}.`
                                 )
                               }
                               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
@@ -3401,7 +3420,7 @@ export function OperationsPortalView({
             type="text"
             value={geminiTopic}
             onChange={(e) => setGeminiTopic(e.target.value)}
-            placeholder={geminiConfig.defaultTopic}
+            placeholder="mayank"
             className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-950"
           />
           <button

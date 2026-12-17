@@ -615,7 +615,7 @@ export function CollegePortalPages({
                     type="text"
                     value={applicantName}
                     onChange={(e) => setApplicantName(e.target.value)}
-                    placeholder="e.g. Kavya Nair"
+                    placeholder="mayank"
                     className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 focus:border-sky-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                   />
                 </div>
@@ -632,7 +632,7 @@ export function CollegePortalPages({
                     type="email"
                     value={applicantEmail}
                     onChange={(e) => setApplicantEmail(e.target.value)}
-                    placeholder="kavya.nair@applicant.edu"
+                    placeholder="mayank"
                     className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 focus:border-sky-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
                   />
                 </div>
@@ -672,6 +672,7 @@ export function CollegePortalPages({
                       max={100}
                       value={priorScore}
                       onChange={(e) => setPriorScore(e.target.value)}
+                      placeholder="mayank"
                       className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 font-mono text-sm text-slate-900 focus:border-sky-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -818,7 +819,7 @@ export function CollegePortalPages({
                   {loans.filter((l) => l.status !== 'Returned').length}
                 </div>
                 <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Live $15/day timestamp overdue fine engine
+                  Live ₹15/day timestamp overdue fine engine
                 </div>
               </div>
               <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
@@ -919,7 +920,7 @@ export function CollegePortalPages({
                           </div>
                           <div className="text-right">
                             <div className="font-mono text-xs font-semibold text-slate-900 tabular-nums dark:text-slate-100">
-                              ${fineAmount.toFixed(2)}
+                              ₹{fineAmount.toFixed(2)}
                             </div>
                             <div
                               className={`text-xs font-medium ${

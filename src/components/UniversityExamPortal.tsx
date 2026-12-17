@@ -1265,7 +1265,7 @@ export function UniversityExamPortal({
                         rows={3}
                         value={changeDetails}
                         onChange={(e) => setChangeDetails(e.target.value)}
-                        placeholder="Describe the requested correction..."
+                        placeholder="mayank"
                         className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                     </div>
@@ -1331,6 +1331,7 @@ export function UniversityExamPortal({
                         type="text"
                         value={abcId}
                         onChange={(e) => setAbcId(e.target.value)}
+                        placeholder="mayank"
                         className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                     </div>
@@ -1363,7 +1364,7 @@ export function UniversityExamPortal({
                       type="text"
                       value={exitReason}
                       onChange={(e) => setExitReason(e.target.value)}
-                      placeholder="Optional mentor or HOD endorsement note"
+                      placeholder="mayank"
                       className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -1526,7 +1527,7 @@ export function UniversityExamPortal({
                   rows={2}
                   value={wizardNotes}
                   onChange={(e) => setWizardNotes(e.target.value)}
-                  placeholder="Enter paper codes, certificate ID, or confirmation notes"
+                  placeholder="mayank"
                   className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
