@@ -552,6 +552,7 @@ function executeAgentTool(
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', true);
   app.use(express.json({ limit: '1mb' }));
 
   let dbInitPromise: Promise<void> | null = null;
