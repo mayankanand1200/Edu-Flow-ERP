@@ -33,7 +33,7 @@ import {
   AGENT_SPECS,
   ROLE_PROFILES,
   createInitialInstitutionalData,
-} from './src/core/blueprintData';
+} from './src/core/blueprintData.ts';
 import {
   analyzeSkillGapAndEligibility,
   calculateCGPA,
@@ -49,7 +49,7 @@ import {
   validateStudentCreateInput,
   validateTimetableSlot,
   verifyIamAccess,
-} from './src/core/engines';
+} from './src/core/engines.ts';
 import type {
   AgentId,
   AuditLogEntry,
@@ -58,7 +58,7 @@ import type {
   SwarmExecutionResponse,
   ToolTraceItem,
   UserRole,
-} from './src/core/types';
+} from './src/core/types.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2375,6 +2375,34 @@ async function startServer() {
     const message = lastError instanceof Error ? lastError.message : 'Gemini API failure';
     res.status(502).json({ error: `Gemini AI Assistant error: ${message}` });
   });
+
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  app.use(
+    (
+      err: unknown,
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (!req.path.startsWith('/api/')) {
+        next(err);
+        return;
+      }
+      const status =
+        typeof err === 'object' &&
+        err !== null &&
+        'status' in err &&
+        typeof (err as { status: unknown }).status === 'number'
+          ? (err as { status: number }).status
+          : 500;
+      const message =
+        err instanceof Error ? err.message : 'Unexpected server error.';
+      res.status(status).json({ error: message });
+    }
+  );
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

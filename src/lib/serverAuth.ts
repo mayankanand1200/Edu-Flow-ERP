@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import type { UserRole } from '../core/types';
+import type { UserRole } from '../core/types.ts';
 
 const EPHEMERAL_FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
 

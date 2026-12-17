@@ -2,7 +2,31 @@ import { asc, desc, eq, ilike, or } from 'drizzle-orm';
 import { createInitialInstitutionalData } from '../core/blueprintData.ts';
 import type { StudentRecord } from '../core/types.ts';
 import { hashPassword, verifyPassword } from '../lib/serverAuth.ts';
-import { db } from './index.ts';
+import { db, isPostgresConfigured } from './index.ts';
+import {
+  memAuthenticateAdmin,
+  memAuthenticatePortal,
+  memAuthenticateStudent,
+  memCreateChangeRequest,
+  memCreateExamApplication,
+  memCreateStudent,
+  memDeleteStudent,
+  memEnsureAdmin,
+  memEnsurePortals,
+  memEnsureStudents,
+  memEnsureUniversitySeeded,
+  memFindAdmin,
+  memFindPortal,
+  memFindStudent,
+  memGetUniversityData,
+  memListStudents,
+  memPayExamApplicationFee,
+  memResetAdminPassword,
+  memResetPortalPassword,
+  memResetStudentPassword,
+  memUpdateAdminCredentials,
+  memUpdateStudent,
+} from './memoryFallback.ts';
 import {
   adminCredentials,
   changeRequests,
@@ -49,10 +73,41 @@ const warnedMissingTables = new Set<string>();
 async function runWithSupabaseFallback<T>(
   tableKey: string,
   supabaseFn: () => Promise<T>,
-  pgFallbackFn: () => Promise<T>
+  pgFallbackFn: () => Promise<T>,
+  memoryFallbackFn?: () => T | Promise<T>
 ): Promise<T> {
-  if (!isSupabaseApiConfigured()) {
+  const tryPgOrMemory = async (): Promise<T> => {
+    if (isPostgresConfigured()) {
+      try {
+        return await pgFallbackFn();
+      } catch (pgError) {
+        if (memoryFallbackFn) {
+          if (!warnedMissingTables.has(`pg:${tableKey}`)) {
+            warnedMissingTables.add(`pg:${tableKey}`);
+            console.warn(
+              `PostgreSQL fallback unavailable for "${tableKey}"; using in-memory store.`,
+              pgError instanceof Error ? pgError.message : ''
+            );
+          }
+          return memoryFallbackFn();
+        }
+        throw pgError;
+      }
+    }
+    if (memoryFallbackFn) {
+      if (!warnedMissingTables.has(`mem:${tableKey}`)) {
+        warnedMissingTables.add(`mem:${tableKey}`);
+        console.warn(
+          `Database table "${tableKey}" unavailable (PostgreSQL not configured); using in-memory fallback until /supabase/schema.sql is run.`
+        );
+      }
+      return memoryFallbackFn();
+    }
     return pgFallbackFn();
+  };
+
+  if (!isSupabaseApiConfigured()) {
+    return tryPgOrMemory();
   }
   try {
     return await supabaseFn();
@@ -61,10 +116,10 @@ async function runWithSupabaseFallback<T>(
       if (!warnedMissingTables.has(tableKey)) {
         warnedMissingTables.add(tableKey);
         console.warn(
-          `Supabase table "${tableKey}" is missing from schema cache; using PostgreSQL fallback until /supabase/schema.sql is run.`
+          `Supabase table "${tableKey}" is missing from schema cache; using fallback until /supabase/schema.sql is run.`
         );
       }
-      return pgFallbackFn();
+      return tryPgOrMemory();
     }
     throw error;
   }
@@ -173,7 +228,8 @@ export async function ensureDefaultAdminSeeded(): Promise<AdminAccountSummary> {
           cause: error,
         });
       }
-    }
+    },
+    () => memEnsureAdmin()
   );
 }
 
@@ -234,7 +290,8 @@ export async function authenticateAdmin(
           updatedAt: matched.updatedAt ? matched.updatedAt.toISOString() : null,
         },
       };
-    }
+    },
+    () => memAuthenticateAdmin(identifier, password)
   );
 }
 
@@ -269,7 +326,8 @@ export async function findAdminByIdentifier(
         email: matched.email,
         updatedAt: matched.updatedAt ? matched.updatedAt.toISOString() : null,
       };
-    }
+    },
+    () => memFindAdmin(identifier)
   );
 }
 
@@ -300,7 +358,8 @@ export async function resetAdminPasswordInDb(
         email: row.email,
         updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
       };
-    }
+    },
+    () => memResetAdminPassword(newPassword)
   );
 }
 
@@ -365,7 +424,8 @@ export async function updateAdminCredentialsInDb(input: {
           updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
         },
       };
-    }
+    },
+    () => memUpdateAdminCredentials(input)
   );
 }
 
@@ -417,7 +477,8 @@ export async function ensurePortalAccountsSeeded(): Promise<void> {
           cause: error,
         });
       }
-    }
+    },
+    () => memEnsurePortals()
   );
 }
 
@@ -460,7 +521,8 @@ export async function authenticatePortalRoleAccount(
         authenticated: true,
         account: mapPortalRow(row),
       };
-    }
+    },
+    () => memAuthenticatePortal(role, identifier, password)
   );
 }
 
@@ -494,7 +556,8 @@ export async function findPortalRoleAccount(
         aliases.includes(normalized);
 
       return matches ? mapPortalRow(row) : null;
-    }
+    },
+    () => memFindPortal(role, identifier)
   );
 }
 
@@ -519,7 +582,8 @@ export async function resetPortalRolePasswordInDb(
         .returning();
 
       return updated[0] ? mapPortalRow(updated[0]) : null;
-    }
+    },
+    () => memResetPortalPassword(role, newPassword)
   );
 }
 
@@ -592,7 +656,8 @@ export async function ensureStudentsSeeded(): Promise<void> {
         console.error('Failed to seed students table:', error);
         throw new Error('Student database initialization failed.', { cause: error });
       }
-    }
+    },
+    () => memEnsureStudents()
   );
 }
 
@@ -617,7 +682,8 @@ export async function listStudentsFromDb(): Promise<StudentRecord[]> {
       await ensureStudentsSeeded();
       const rows = await db.select().from(students).orderBy(asc(students.id));
       return rows.map(mapStudentRow);
-    }
+    },
+    () => memListStudents()
   );
 }
 
@@ -673,7 +739,8 @@ export async function authenticateStudent(
         authenticated: true,
         student: mapStudentRow(row),
       };
-    }
+    },
+    () => memAuthenticateStudent(identifier, password)
   );
 }
 
@@ -701,7 +768,8 @@ export async function findStudentByIdentifier(
         .limit(1);
 
       return matches[0] ? mapStudentRow(matches[0]) : null;
-    }
+    },
+    () => memFindStudent(identifier)
   );
 }
 
@@ -727,7 +795,8 @@ export async function resetStudentPasswordInDb(
         .returning();
 
       return updated[0] ? mapStudentRow(updated[0]) : null;
-    }
+    },
+    () => memResetStudentPassword(identifier, newPassword)
   );
 }
 
@@ -812,7 +881,8 @@ export async function createStudentInDb(input: {
         .returning();
 
       return { ok: true, student: mapStudentRow(inserted[0]) };
-    }
+    },
+    () => memCreateStudent(input)
   );
 }
 
@@ -918,7 +988,8 @@ export async function updateStudentInDb(
           error: 'Could not update student (check for duplicate email or roll number).',
         };
       }
-    }
+    },
+    () => memUpdateStudent(idOrRoll, updates)
   );
 }
 
@@ -942,7 +1013,8 @@ export async function deleteStudentInDb(
 
       await db.delete(students).where(eq(students.id, row.id));
       return mapStudentRow(row);
-    }
+    },
+    () => memDeleteStudent(idOrRoll)
   );
 }
 
@@ -987,7 +1059,18 @@ export async function getOrCreateUser(params: {
           cause: error,
         });
       }
-    }
+    },
+    () => ({
+      id: 1,
+      uid: params.uid,
+      email: params.email,
+      displayName: params.displayName ?? '',
+      role: params.role ?? 'student',
+      rollNumber: params.rollNumber ?? '',
+      program: params.program ?? '',
+      collegeName: params.collegeName ?? '',
+      createdAt: new Date(),
+    })
   );
 }
 
@@ -1162,7 +1245,8 @@ export async function ensureUniversityPortalSeeded(rollNumber: string) {
           cause: error,
         });
       }
-    }
+    },
+    () => memEnsureUniversitySeeded(rollNumber)
   );
 }
 
@@ -1223,7 +1307,8 @@ export async function getUniversityPortalData(rollNumber: string) {
           cause: error,
         });
       }
-    }
+    },
+    () => memGetUniversityData(rollNumber)
   );
 }
 
@@ -1265,7 +1350,8 @@ export async function createExamApplication(input: {
         console.error('Failed to create exam application:', error);
         throw new Error('Failed to submit application form.', { cause: error });
       }
-    }
+    },
+    () => memCreateExamApplication(input)
   );
 }
 
@@ -1324,7 +1410,8 @@ export async function payExamApplicationFee(input: {
           cause: error,
         });
       }
-    }
+    },
+    () => memPayExamApplicationFee(input)
   );
 }
 
@@ -1354,7 +1441,8 @@ export async function createChangeRequest(input: {
         console.error('Failed to create change request:', error);
         throw new Error('Failed to submit change request.', { cause: error });
       }
-    }
+    },
+    () => memCreateChangeRequest(input)
   );
 }
 

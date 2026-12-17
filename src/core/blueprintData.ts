@@ -3,7 +3,7 @@ import type {
   ArchitectureLayer,
   InstitutionalSnapshot,
   UserRole,
-} from './types';
+} from './types.ts';
 
 export const ROLE_PROFILES: Record<
   UserRole,

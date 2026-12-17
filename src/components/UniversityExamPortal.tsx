@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import type { FacultyRecord } from '../core/types';
+import { safeParseJsonResponse } from '../lib/safeFetch';
 
 export interface ExamApplicationRow {
   id: number;
@@ -207,16 +208,17 @@ export function UniversityExamPortal({
       const res = await fetch(
         `/api/university/portal?rollNumber=${encodeURIComponent(rollNumber)}`
       );
-      const json = (await res.json()) as {
+      const parsed = await safeParseJsonResponse<{
         applications?: ExamApplicationRow[];
         transactions?: TransactionRow[];
         changeRequests?: ChangeRequestRow[];
         error?: string;
-      };
-      if (!res.ok) {
+      }>(res);
+      const json = parsed.data;
+      if (!parsed.ok || !json) {
         setBanner({
           type: 'error',
-          text: json.error ?? 'Could not load university records.',
+          text: parsed.error ?? json?.error ?? 'Could not load university records.',
         });
         return;
       }
@@ -272,14 +274,15 @@ export function UniversityExamPortal({
           notes: finalNotes,
         }),
       });
-      const json = (await res.json()) as {
+      const parsed = await safeParseJsonResponse<{
         application?: ExamApplicationRow;
         error?: string;
-      };
-      if (!res.ok || !json.application) {
+      }>(res);
+      const json = parsed.data;
+      if (!parsed.ok || !json?.application) {
         setBanner({
           type: 'error',
-          text: json.error ?? 'Failed to submit form.',
+          text: parsed.error ?? json?.error ?? 'Failed to submit form.',
         });
         return;
       }
@@ -312,15 +315,16 @@ export function UniversityExamPortal({
           paymentMethod,
         }),
       });
-      const json = (await res.json()) as {
+      const parsed = await safeParseJsonResponse<{
         application?: ExamApplicationRow;
         transaction?: TransactionRow;
         error?: string;
-      };
-      if (!res.ok || !json.application || !json.transaction) {
+      }>(res);
+      const json = parsed.data;
+      if (!parsed.ok || !json?.application || !json.transaction) {
         setBanner({
           type: 'error',
-          text: json.error ?? 'Payment processing failed.',
+          text: parsed.error ?? json?.error ?? 'Payment processing failed.',
         });
         return;
       }
@@ -363,14 +367,15 @@ export function UniversityExamPortal({
           details: changeDetails.trim(),
         }),
       });
-      const json = (await res.json()) as {
+      const parsed = await safeParseJsonResponse<{
         changeRequest?: ChangeRequestRow;
         error?: string;
-      };
-      if (!res.ok || !json.changeRequest) {
+      }>(res);
+      const json = parsed.data;
+      if (!parsed.ok || !json?.changeRequest) {
         setBanner({
           type: 'error',
-          text: json.error ?? 'Failed to submit change request.',
+          text: parsed.error ?? json?.error ?? 'Failed to submit change request.',
         });
         return;
       }
@@ -378,7 +383,7 @@ export function UniversityExamPortal({
       setChangeDetails('');
       setBanner({
         type: 'success',
-        text: `Change Request ${json.changeRequest.reqRef} recorded in Cloud SQL.`,
+        text: `Change Request ${json.changeRequest.reqRef} recorded in database.`,
       });
     } catch (err: unknown) {
       setBanner({
@@ -409,14 +414,15 @@ export function UniversityExamPortal({
           notes: `ABC ID: ${abcId} · Track: ${exitLevel}${exitReason ? ` · ${exitReason}` : ''}`,
         }),
       });
-      const json = (await res.json()) as {
+      const parsed = await safeParseJsonResponse<{
         application?: ExamApplicationRow;
         error?: string;
-      };
-      if (!res.ok || !json.application) {
+      }>(res);
+      const json = parsed.data;
+      if (!parsed.ok || !json?.application) {
         setBanner({
           type: 'error',
-          text: json.error ?? 'Failed to submit NEP Exit request.',
+          text: parsed.error ?? json?.error ?? 'Failed to submit NEP Exit request.',
         });
         return;
       }

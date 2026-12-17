@@ -23,6 +23,7 @@ import {
   queryRagKnowledgeBase,
 } from '../core/engines';
 import type { InstitutionalSnapshot, StudentRecord, UserRole } from '../core/types';
+import { safeParseJsonResponse } from '../lib/safeFetch';
 import type { AuthenticatedSession } from './LoginPage';
 
 interface OperationsPortalViewProps {
@@ -176,17 +177,18 @@ export function OperationsPortalView({
           confirmPassword: adminConfirmPassword,
         }),
       });
-      const json = (await res.json()) as {
+      const parsed = await safeParseJsonResponse<{
         ok?: boolean;
         account?: { username: string };
         session?: AuthenticatedSession;
         state?: InstitutionalSnapshot;
         error?: string;
-      };
-      if (!res.ok || !json.ok) {
+      }>(res);
+      const json = parsed.data;
+      if (!parsed.ok || !json?.ok) {
         setStatusMessage({
           type: 'error',
-          text: json.error ?? 'Failed to update admin credentials.',
+          text: parsed.error ?? json?.error ?? 'Failed to update admin credentials.',
         });
         return;
       }
@@ -201,7 +203,7 @@ export function OperationsPortalView({
       setAdminConfirmPassword('');
       setStatusMessage({
         type: 'success',
-        text: `Admin credentials saved to PostgreSQL (username: ${json.account?.username ?? adminNewUsername}).`,
+        text: `Admin credentials saved (username: ${json.account?.username ?? adminNewUsername}).`,
       });
     } catch (err: unknown) {
       setStatusMessage({
@@ -239,15 +241,16 @@ export function OperationsPortalView({
           actorId: actorId ?? 'mayank',
         }),
       });
-      const json = (await res.json()) as {
+      const parsed = await safeParseJsonResponse<{
         student?: StudentRecord;
         state?: InstitutionalSnapshot;
         error?: string;
-      };
-      if (!res.ok || !json.student) {
+      }>(res);
+      const json = parsed.data;
+      if (!parsed.ok || !json?.student) {
         setStatusMessage({
           type: 'error',
-          text: json.error ?? 'Failed to create student.',
+          text: parsed.error ?? json?.error ?? 'Failed to create student.',
         });
         return;
       }
@@ -256,7 +259,7 @@ export function OperationsPortalView({
       }
       setStatusMessage({
         type: 'success',
-        text: `Enrolled ${json.student.name} (${json.student.rollNumber ?? json.student.id}) into PostgreSQL.`,
+        text: `Enrolled ${json.student.name} (${json.student.rollNumber ?? json.student.id}).`,
       });
       setNewStName('');
       setNewStRoll('');
@@ -321,15 +324,16 @@ export function OperationsPortalView({
           }),
         }
       );
-      const json = (await res.json()) as {
+      const parsed = await safeParseJsonResponse<{
         student?: StudentRecord;
         state?: InstitutionalSnapshot;
         error?: string;
-      };
-      if (!res.ok || !json.student) {
+      }>(res);
+      const json = parsed.data;
+      if (!parsed.ok || !json?.student) {
         setStatusMessage({
           type: 'error',
-          text: json.error ?? 'Failed to update student.',
+          text: parsed.error ?? json?.error ?? 'Failed to update student.',
         });
         return;
       }
@@ -338,7 +342,7 @@ export function OperationsPortalView({
       }
       setStatusMessage({
         type: 'success',
-        text: `Updated ${json.student.name} in PostgreSQL.`,
+        text: `Updated ${json.student.name}.`,
       });
       setEditingStudent(null);
     } catch (err: unknown) {
@@ -373,15 +377,16 @@ export function OperationsPortalView({
           }),
         }
       );
-      const json = (await res.json()) as {
+      const parsed = await safeParseJsonResponse<{
         student?: StudentRecord;
         state?: InstitutionalSnapshot;
         error?: string;
-      };
-      if (!res.ok || !json.student) {
+      }>(res);
+      const json = parsed.data;
+      if (!parsed.ok || !json?.student) {
         setStatusMessage({
           type: 'error',
-          text: json.error ?? 'Failed to update student status.',
+          text: parsed.error ?? json?.error ?? 'Failed to update student status.',
         });
         return;
       }
@@ -417,15 +422,16 @@ export function OperationsPortalView({
           headers,
         }
       );
-      const json = (await res.json()) as {
+      const parsed = await safeParseJsonResponse<{
         deleted?: StudentRecord;
         state?: InstitutionalSnapshot;
         error?: string;
-      };
-      if (!res.ok || !json.deleted) {
+      }>(res);
+      const json = parsed.data;
+      if (!parsed.ok || !json?.deleted) {
         setStatusMessage({
           type: 'error',
-          text: json.error ?? 'Failed to remove student.',
+          text: parsed.error ?? json?.error ?? 'Failed to remove student.',
         });
         return;
       }
@@ -438,7 +444,7 @@ export function OperationsPortalView({
       }
       setStatusMessage({
         type: 'success',
-        text: `Removed ${json.deleted.name} (${json.deleted.rollNumber ?? json.deleted.id}) from PostgreSQL.`,
+        text: `Removed ${json.deleted.name} (${json.deleted.rollNumber ?? json.deleted.id}).`,
       });
     } catch (err: unknown) {
       setStatusMessage({
@@ -463,14 +469,15 @@ export function OperationsPortalView({
           topic: geminiTopic.trim() || geminiConfig.defaultTopic,
         }),
       });
-      const json = (await res.json()) as {
+      const parsed = await safeParseJsonResponse<{
         output?: string;
         modelUsed?: string;
         state?: InstitutionalSnapshot;
         error?: string;
-      };
-      if (!res.ok || !json.output) {
-        setGeminiError(json.error ?? 'Gemini AI request failed.');
+      }>(res);
+      const json = parsed.data;
+      if (!parsed.ok || !json?.output) {
+        setGeminiError(parsed.error ?? json?.error ?? 'Gemini AI request failed.');
         return;
       }
       setGeminiOutput(json.output);
@@ -507,14 +514,15 @@ export function OperationsPortalView({
         headers,
         body: JSON.stringify(body),
       });
-      const json = (await res.json()) as Record<string, unknown>;
-      if (!res.ok) {
+      const parsed = await safeParseJsonResponse<Record<string, unknown>>(res);
+      const json = parsed.data ?? {};
+      if (!parsed.ok) {
         const conflictList = Array.isArray(json.conflicts)
           ? ` (${(json.conflicts as string[]).join(' ')})`
           : '';
         setStatusMessage({
           type: 'error',
-          text: `${String(json.error ?? 'Operation failed')}${conflictList}`,
+          text: `${String(parsed.error ?? json.error ?? 'Operation failed')}${conflictList}`,
         });
         return;
       }

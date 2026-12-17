@@ -6,6 +6,12 @@ declare global {
   var _postgresPool: Pool | undefined;
 }
 
+export function isPostgresConfigured(): boolean {
+  return Boolean(
+    process.env['SQL_HOST']?.trim() && process.env['SQL_DB_NAME']?.trim()
+  );
+}
+
 export const createPool = () => {
   if (!global._postgresPool) {
     global._postgresPool = new Pool({
@@ -14,7 +20,7 @@ export const createPool = () => {
       password: process.env['SQL_PASSWORD'],
       database: process.env['SQL_DB_NAME'],
       max: 10,
-      connectionTimeoutMillis: 15000,
+      connectionTimeoutMillis: 4000,
     });
 
     global._postgresPool.on('error', (err) => {

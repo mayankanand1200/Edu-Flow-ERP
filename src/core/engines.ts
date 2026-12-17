@@ -9,7 +9,7 @@ import type {
   StudentRecord,
   TimetableSlot,
   UserRole,
-} from './types';
+} from './types.ts';
 
 const AGENT_ALLOWED_ROLES: Record<AgentId, UserRole[]> = {
   supervisor: ['student', 'faculty', 'admin', 'college'],

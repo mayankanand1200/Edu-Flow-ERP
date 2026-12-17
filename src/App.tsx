@@ -10,6 +10,7 @@ import { TopBar, type WorkspaceTab } from './components/TopBar';
 import { UniversityExamPortal } from './components/UniversityExamPortal';
 import { AGENT_SPECS, ROLE_PROFILES } from './core/blueprintData';
 import { resolveEffectiveTheme, type ThemePreference } from './core/engines';
+import { safeParseJsonResponse } from './lib/safeFetch';
 import type {
   AgentId,
   InstitutionalSnapshot,
@@ -139,8 +140,11 @@ export default function App() {
     let active = true;
     fetch('/api/state')
       .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return (await res.json()) as InstitutionalSnapshot;
+        const parsed = await safeParseJsonResponse<InstitutionalSnapshot>(res);
+        if (!parsed.ok || !parsed.data) {
+          throw new Error(parsed.error ?? `HTTP ${res.status}`);
+        }
+        return parsed.data;
       })
       .then((snapshot) => {
         if (active) {
@@ -199,10 +203,12 @@ export default function App() {
     setResetting(true);
     try {
       const res = await fetch('/api/reset', { method: 'POST' });
-      const snapshot = (await res.json()) as InstitutionalSnapshot;
-      setData(snapshot);
-      setSwarmHistory([]);
-      setSwarmError(null);
+      const parsed = await safeParseJsonResponse<InstitutionalSnapshot>(res);
+      if (parsed.ok && parsed.data) {
+        setData(parsed.data);
+        setSwarmHistory([]);
+        setSwarmError(null);
+      }
     } finally {
       setResetting(false);
     }
@@ -217,18 +223,20 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt, role: activeRole }),
       });
-      const json = (await res.json()) as {
+      const parsed = await safeParseJsonResponse<{
         execution?: SwarmExecutionResponse;
         state?: InstitutionalSnapshot;
         error?: string;
-      };
-      if (!res.ok || !json.execution) {
-        setSwarmError(json.error ?? 'Failed to execute multi-agent swarm.');
+      }>(res);
+      if (!parsed.ok || !parsed.data?.execution) {
+        setSwarmError(
+          parsed.error ?? parsed.data?.error ?? 'Failed to execute multi-agent swarm.'
+        );
         return;
       }
-      setSwarmHistory((prev) => [json.execution!, ...prev]);
-      if (json.state) {
-        setData(json.state);
+      setSwarmHistory((prev) => [parsed.data!.execution!, ...prev]);
+      if (parsed.data.state) {
+        setData(parsed.data.state);
       }
     } catch (err: unknown) {
       setSwarmError(

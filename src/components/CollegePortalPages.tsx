@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { calculateOverdueFine } from '../core/engines';
 import type { CollegeNotice, InstitutionalSnapshot, UserRole } from '../core/types';
+import { safeParseJsonResponse } from '../lib/safeFetch';
 import { ThemeToggleButton } from './ThemeToggleButton';
 
 export type CollegePublicPageId =
@@ -108,13 +109,14 @@ export function CollegePortalPages({
           priorScorePercent: Number(priorScore),
         }),
       });
-      const json = (await res.json()) as {
+      const parsed = await safeParseJsonResponse<{
         application?: { id: string; applicantName: string; department: string };
         state?: InstitutionalSnapshot;
         error?: string;
-      };
-      if (!res.ok || !json.application) {
-        setSubmitError(json.error ?? 'Failed to submit admission inquiry.');
+      }>(res);
+      const json = parsed.data;
+      if (!parsed.ok || !json?.application) {
+        setSubmitError(parsed.error ?? json?.error ?? 'Failed to submit admission inquiry.');
         return;
       }
       if (json.state) {

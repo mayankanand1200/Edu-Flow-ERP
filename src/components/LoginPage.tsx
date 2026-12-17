@@ -13,6 +13,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import type { UserRole } from '../core/types';
+import { safeParseJsonResponse } from '../lib/safeFetch';
 import { ThemeToggleButton } from './ThemeToggleButton';
 
 export interface AuthenticatedSession {
@@ -139,15 +140,15 @@ export function LoginPage({
           password,
         }),
       });
-      const json = (await res.json()) as {
+      const parsed = await safeParseJsonResponse<{
         session?: AuthenticatedSession;
         error?: string;
-      };
-      if (!res.ok || !json.session) {
-        setError(json.error ?? 'Authentication failed.');
+      }>(res);
+      if (!parsed.ok || !parsed.data?.session) {
+        setError(parsed.error ?? parsed.data?.error ?? 'Authentication failed.');
         return;
       }
-      onLoginSuccess(json.session);
+      onLoginSuccess(parsed.data.session);
     } catch (err: unknown) {
       setError(
         err instanceof Error
@@ -176,18 +177,22 @@ export function LoginPage({
           identifier: recoveryIdentifier.trim(),
         }),
       });
-      const json = (await res.json()) as {
+      const parsed = await safeParseJsonResponse<{
         ok?: boolean;
         maskedEmail?: string;
         demoVerificationCode?: string;
         error?: string;
-      };
-      if (!res.ok || !json.ok) {
-        setError(json.error ?? 'Failed to issue password recovery code.');
+      }>(res);
+      if (!parsed.ok || !parsed.data?.ok) {
+        setError(
+          parsed.error ??
+            parsed.data?.error ??
+            'Failed to issue password recovery code.'
+        );
         return;
       }
-      setMaskedEmail(json.maskedEmail ?? null);
-      setIssuedCodeHint(json.demoVerificationCode ?? null);
+      setMaskedEmail(parsed.data.maskedEmail ?? null);
+      setIssuedCodeHint(parsed.data.demoVerificationCode ?? null);
       setAuthMode('forgot_verify');
     } catch (err: unknown) {
       setError(
@@ -218,20 +223,21 @@ export function LoginPage({
           confirmPassword,
         }),
       });
-      const json = (await res.json()) as {
+      const parsed = await safeParseJsonResponse<{
         ok?: boolean;
         message?: string;
         error?: string;
-      };
-      if (!res.ok || !json.ok) {
-        setError(json.error ?? 'Password reset failed.');
+      }>(res);
+      if (!parsed.ok || !parsed.data?.ok) {
+        setError(parsed.error ?? parsed.data?.error ?? 'Password reset failed.');
         return;
       }
       setActorId(recoveryIdentifier.trim());
       setPassword('');
       setAuthMode('signin');
       setSuccessNotice(
-        json.message ?? 'Password updated. Sign in with your new password.'
+        parsed.data.message ??
+          'Password updated. Sign in with your new password.'
       );
     } catch (err: unknown) {
       setError(
