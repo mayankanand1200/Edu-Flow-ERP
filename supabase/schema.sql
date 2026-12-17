@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS public.admin_credentials (
   id SERIAL PRIMARY KEY,
   username TEXT NOT NULL UNIQUE,
   display_name TEXT NOT NULL DEFAULT 'Chief Administrator',
-  email TEXT NOT NULL DEFAULT 'mayankanand1200@gmail.com',
+  email TEXT NOT NULL DEFAULT 'admin@campus.edu',
   password_salt TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -18,15 +18,22 @@ CREATE TABLE IF NOT EXISTS public.admin_credentials (
 -- 2. Faculty & College Portal Credentials Table
 CREATE TABLE IF NOT EXISTS public.portal_credentials (
   id SERIAL PRIMARY KEY,
-  role TEXT NOT NULL UNIQUE,
-  actor_id TEXT NOT NULL,
+  role TEXT NOT NULL,
+  actor_id TEXT NOT NULL UNIQUE,
   display_name TEXT NOT NULL,
   email TEXT NOT NULL,
+  department TEXT NOT NULL DEFAULT 'General',
+  account_status TEXT NOT NULL DEFAULT 'Active',
   aliases JSONB NOT NULL DEFAULT '[]'::jsonb,
   password_salt TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.portal_credentials DROP CONSTRAINT IF EXISTS portal_credentials_role_key;
+ALTER TABLE public.portal_credentials ADD COLUMN IF NOT EXISTS department TEXT NOT NULL DEFAULT 'General';
+ALTER TABLE public.portal_credentials ADD COLUMN IF NOT EXISTS account_status TEXT NOT NULL DEFAULT 'Active';
+CREATE UNIQUE INDEX IF NOT EXISTS portal_credentials_actor_id_unique ON public.portal_credentials(actor_id);
 
 -- 3. Students Registry Table
 CREATE TABLE IF NOT EXISTS public.students (

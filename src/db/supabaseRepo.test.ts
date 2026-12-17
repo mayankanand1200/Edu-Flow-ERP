@@ -204,7 +204,7 @@ test('Admin credentials auto-seed, login, self-service username/password update,
   const seeded = await sbEnsureDefaultAdminSeeded(client);
   assert.equal(seeded.username, 'admin');
 
-  const okLogin = await sbAuthenticateAdmin('admin', 'Admin@1234', client);
+  const okLogin = await sbAuthenticateAdmin('admin', 'Admin@123', client);
   assert.equal(okLogin.authenticated, true);
   assert.equal(okLogin.account?.username, 'admin');
 
@@ -223,7 +223,7 @@ test('Admin credentials auto-seed, login, self-service username/password update,
 
   const updated = await sbUpdateAdminCredentials(
     {
-      currentPassword: 'Admin@1234',
+      currentPassword: 'Admin@123',
       newUsername: 'admin_hod',
       newPassword: 'newpass@2026',
     },
@@ -234,7 +234,7 @@ test('Admin credentials auto-seed, login, self-service username/password update,
     assert.equal(updated.account.username, 'admin_hod');
   }
 
-  const oldPassLogin = await sbAuthenticateAdmin('admin_hod', 'Admin@1234', client);
+  const oldPassLogin = await sbAuthenticateAdmin('admin_hod', 'Admin@123', client);
   assert.equal(oldPassLogin.authenticated, false);
 
   const newCredLogin = await sbAuthenticateAdmin('admin_hod', 'newpass@2026', client);

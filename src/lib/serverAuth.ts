@@ -4,7 +4,23 @@ import type { UserRole } from '../core/types.ts';
 const EPHEMERAL_FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
 
 function getSessionSecret(): string {
-  return process.env.SESSION_SECRET?.trim() || EPHEMERAL_FALLBACK_SECRET;
+  const explicit = process.env.SESSION_SECRET?.trim();
+  if (explicit) return explicit;
+
+  const keyParts = [
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim(),
+    process.env.GEMINI_API_KEY?.trim(),
+    process.env.SQL_PASSWORD?.trim(),
+  ].filter((part): part is string => Boolean(part));
+
+  if (keyParts.length > 0) {
+    return crypto
+      .createHash('sha256')
+      .update(`eduflow-session-v1:${keyParts.join(':')}`)
+      .digest('hex');
+  }
+
+  return EPHEMERAL_FALLBACK_SECRET;
 }
 
 export function hashPassword(

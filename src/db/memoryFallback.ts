@@ -69,7 +69,7 @@ let nextId = 100;
 export function memEnsureAdmin(): AdminAccountSummary {
   if (!memAdmin) {
     const defaultUsername = 'admin';
-    const defaultPassword = 'Admin@1234';
+    const defaultPassword = 'Admin@123';
     const cred = hashPassword(defaultPassword);
     memAdmin = {
       id: 1,

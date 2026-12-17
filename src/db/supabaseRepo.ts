@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createInitialInstitutionalData } from '../core/blueprintData.ts';
-import type { StudentRecord } from '../core/types.ts';
+import type { InstitutionalSnapshot, StudentRecord } from '../core/types.ts';
 import { hashPassword, verifyPassword } from '../lib/serverAuth.ts';
 import { getSupabaseClient } from './supabaseClient.ts';
 
@@ -192,7 +192,7 @@ export async function sbEnsureDefaultAdminSeeded(
   }
 
   const defaultUsername = 'admin';
-  const defaultPassword = 'Admin@1234';
+  const defaultPassword = 'Admin@123';
   const cred = hashPassword(defaultPassword);
 
   const { data: inserted, error: insertError } = await client
@@ -462,6 +462,165 @@ function mapSupabasePortalRow(row: SupabasePortalRow): PortalRoleSummary {
     aliases: Array.isArray(row.aliases) ? row.aliases : [],
     updatedAt: row.updated_at ?? null,
   };
+}
+
+export async function sbListPortalAccounts(
+  role?: 'faculty' | 'college',
+  client: SupabaseClient = getSupabaseClient()
+): Promise<PortalRoleSummary[]> {
+  await sbEnsurePortalAccountsSeeded(client);
+  let query = client.from('portal_credentials').select('*').order('id', { ascending: true });
+  if (role) {
+    query = query.eq('role', role);
+  }
+  const { data, error } = await query;
+  assertNoSupabaseError(error, 'portal_credentials list');
+  return ((data ?? []) as SupabasePortalRow[]).map(mapSupabasePortalRow);
+}
+
+export async function sbCreatePortalAccount(
+  input: {
+    role: 'faculty' | 'college';
+    actorId: string;
+    displayName: string;
+    email: string;
+    department: string;
+    password: string;
+  },
+  client: SupabaseClient = getSupabaseClient()
+): Promise<{ ok: true; account: PortalRoleSummary } | { ok: false; error: string }> {
+  await sbEnsurePortalAccountsSeeded(client);
+  const cleanActorId = input.actorId.trim().toUpperCase();
+  const cleanEmail = input.email.trim().toLowerCase();
+
+  const { data: existing, error: dupErr } = await client
+    .from('portal_credentials')
+    .select('id,actor_id,email');
+  assertNoSupabaseError(dupErr, 'portal_credentials duplicate check');
+
+  const conflict = ((existing ?? []) as Array<{ actor_id: string; email: string }>).some(
+    (row) =>
+      row.actor_id.toLowerCase() === cleanActorId.toLowerCase() ||
+      row.email.toLowerCase() === cleanEmail
+  );
+  if (conflict) {
+    return {
+      ok: false,
+      error: 'A portal account with this ID or email already exists.',
+    };
+  }
+
+  const cred = hashPassword(input.password);
+  const { data: inserted, error: insertErr } = await client
+    .from('portal_credentials')
+    .insert({
+      role: input.role,
+      actor_id: cleanActorId,
+      display_name: input.displayName.trim(),
+      email: cleanEmail,
+      department: input.department.trim(),
+      account_status: 'Active',
+      aliases: [cleanActorId.toLowerCase(), cleanEmail],
+      password_salt: cred.salt,
+      password_hash: cred.hash,
+    })
+    .select('*');
+
+  assertNoSupabaseError(insertErr, 'portal_credentials insert');
+  return {
+    ok: true,
+    account: mapSupabasePortalRow(inserted![0] as SupabasePortalRow),
+  };
+}
+
+export async function sbUpdatePortalAccount(
+  actorIdOrEmail: string,
+  updates: {
+    displayName?: string;
+    email?: string;
+    department?: string;
+    accountStatus?: 'Active' | 'Suspended';
+    newPassword?: string;
+  },
+  client: SupabaseClient = getSupabaseClient()
+): Promise<{ ok: true; account: PortalRoleSummary } | { ok: false; error: string }> {
+  await sbEnsurePortalAccountsSeeded(client);
+  const norm = actorIdOrEmail.trim().toLowerCase();
+  const { data: rows, error: findErr } = await client
+    .from('portal_credentials')
+    .select('*');
+  assertNoSupabaseError(findErr, 'portal_credentials lookup');
+
+  const row = ((rows ?? []) as SupabasePortalRow[]).find(
+    (item) =>
+      item.actor_id.toLowerCase() === norm || item.email.toLowerCase() === norm
+  );
+  if (!row) {
+    return { ok: false, error: 'Portal account not found in Supabase.' };
+  }
+
+  const nextEmail = updates.email?.trim().toLowerCase() || row.email;
+  const passwordUpdate =
+    updates.newPassword && updates.newPassword.trim().length >= 6
+      ? hashPassword(updates.newPassword.trim())
+      : null;
+
+  const existingAliases = Array.isArray(row.aliases) ? row.aliases : [];
+  const nextAliases = Array.from(
+    new Set([row.actor_id.toLowerCase(), nextEmail, ...existingAliases])
+  );
+
+  const { data: updated, error: updErr } = await client
+    .from('portal_credentials')
+    .update({
+      display_name: updates.displayName?.trim() || row.display_name,
+      email: nextEmail,
+      department: updates.department?.trim() || row.department || 'General',
+      account_status:
+        updates.accountStatus === 'Suspended' || updates.accountStatus === 'Active'
+          ? updates.accountStatus
+          : row.account_status || 'Active',
+      aliases: nextAliases,
+      ...(passwordUpdate
+        ? {
+            password_salt: passwordUpdate.salt,
+            password_hash: passwordUpdate.hash,
+          }
+        : {}),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', row.id)
+    .select('*');
+
+  assertNoSupabaseError(updErr, 'portal_credentials update');
+  return {
+    ok: true,
+    account: mapSupabasePortalRow(updated![0] as SupabasePortalRow),
+  };
+}
+
+export async function sbDeletePortalAccount(
+  actorId: string,
+  client: SupabaseClient = getSupabaseClient()
+): Promise<PortalRoleSummary | null> {
+  await sbEnsurePortalAccountsSeeded(client);
+  const norm = actorId.trim().toLowerCase();
+  const { data: rows, error: findErr } = await client
+    .from('portal_credentials')
+    .select('*');
+  assertNoSupabaseError(findErr, 'portal_credentials delete lookup');
+
+  const row = ((rows ?? []) as SupabasePortalRow[]).find(
+    (item) => item.actor_id.toLowerCase() === norm
+  );
+  if (!row) return null;
+
+  const { error: delErr } = await client
+    .from('portal_credentials')
+    .delete()
+    .eq('id', row.id);
+  assertNoSupabaseError(delErr, 'portal_credentials delete');
+  return mapSupabasePortalRow(row);
 }
 
 export async function sbAuthenticatePortalRoleAccount(
@@ -1289,4 +1448,36 @@ export async function sbCreateChangeRequest(
 
   assertNoSupabaseError(error, 'change_requests insert');
   return mapChangeRequest(data![0] as Record<string, unknown>);
+}
+
+export async function sbLoadInstitutionalSnapshot(
+  client: SupabaseClient = getSupabaseClient()
+): Promise<InstitutionalSnapshot | null> {
+  const { data, error } = await client
+    .from('institutional_snapshots')
+    .select('payload')
+    .eq('key', 'primary')
+    .limit(1);
+
+  assertNoSupabaseError(error, 'institutional_snapshots select');
+  const payload = data?.[0]?.payload;
+  return payload ? (payload as InstitutionalSnapshot) : null;
+}
+
+export async function sbSaveInstitutionalSnapshot(
+  snapshot: InstitutionalSnapshot,
+  client: SupabaseClient = getSupabaseClient()
+): Promise<void> {
+  const { error } = await client
+    .from('institutional_snapshots')
+    .upsert(
+      {
+        key: 'primary',
+        payload: snapshot,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+
+  assertNoSupabaseError(error, 'institutional_snapshots upsert');
 }

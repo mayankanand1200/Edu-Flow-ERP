@@ -51,7 +51,9 @@ import {
   sbAuthenticateStudent,
   sbCreateChangeRequest,
   sbCreateExamApplication,
+  sbCreatePortalAccount,
   sbCreateStudent,
+  sbDeletePortalAccount,
   sbDeleteStudent,
   sbEnsureDefaultAdminSeeded,
   sbEnsurePortalAccountsSeeded,
@@ -62,12 +64,16 @@ import {
   sbFindStudentByIdentifier,
   sbGetOrCreateUser,
   sbGetUniversityPortalData,
+  sbListPortalAccounts,
   sbListStudents,
+  sbLoadInstitutionalSnapshot,
   sbPayExamApplicationFee,
   sbResetAdminPassword,
   sbResetPortalRolePassword,
   sbResetStudentPassword,
+  sbSaveInstitutionalSnapshot,
   sbUpdateAdminCredentials,
+  sbUpdatePortalAccount,
   sbUpdateStudent,
 } from './supabaseRepo.ts';
 
@@ -199,7 +205,7 @@ export async function ensureDefaultAdminSeeded(): Promise<AdminAccountSummary> {
         }
 
         const defaultUsername = 'admin';
-        const defaultPassword = 'Admin@1234';
+        const defaultPassword = 'Admin@123';
         const cred = hashPassword(defaultPassword);
 
         const inserted = await db
@@ -500,7 +506,7 @@ export async function listPortalAccountsFromDb(
 ): Promise<PortalRoleSummary[]> {
   return runWithSupabaseFallback(
     'portal_credentials',
-    async () => memListPortals(role),
+    () => sbListPortalAccounts(role),
     async () => {
       await ensurePortalAccountsSeeded();
       const rows = role
@@ -531,7 +537,7 @@ export async function createPortalAccountInDb(input: {
 > {
   return runWithSupabaseFallback(
     'portal_credentials',
-    async () => memCreatePortal(input),
+    () => sbCreatePortalAccount(input),
     async () => {
       await ensurePortalAccountsSeeded();
       const cleanActorId = input.actorId.trim().toUpperCase();
@@ -591,7 +597,7 @@ export async function updatePortalAccountInDb(
 > {
   return runWithSupabaseFallback(
     'portal_credentials',
-    async () => memUpdatePortal(actorIdOrEmail, updates),
+    () => sbUpdatePortalAccount(actorIdOrEmail, updates),
     async () => {
       await ensurePortalAccountsSeeded();
       const norm = actorIdOrEmail.trim().toLowerCase();
@@ -656,7 +662,7 @@ export async function deletePortalAccountInDb(
 ): Promise<PortalRoleSummary | null> {
   return runWithSupabaseFallback(
     'portal_credentials',
-    async () => memDeletePortal(actorId),
+    () => sbDeletePortalAccount(actorId),
     async () => {
       await ensurePortalAccountsSeeded();
       const norm = actorId.trim();
@@ -1654,46 +1660,61 @@ export async function createChangeRequest(input: {
 }
 
 export async function loadInstitutionalSnapshotFromDb(): Promise<InstitutionalSnapshot | null> {
-  if (!isPostgresConfigured()) {
-    return null;
+  if (isPostgresConfigured()) {
+    try {
+      const rows = await db
+        .select()
+        .from(institutionalSnapshots)
+        .where(eq(institutionalSnapshots.key, 'primary'))
+        .limit(1);
+      if (!rows[0] || !rows[0].payload) return null;
+      return rows[0].payload as InstitutionalSnapshot;
+    } catch (error) {
+      console.error('Failed to load institutional snapshot:', error);
+      return null;
+    }
   }
-  try {
-    const rows = await db
-      .select()
-      .from(institutionalSnapshots)
-      .where(eq(institutionalSnapshots.key, 'primary'))
-      .limit(1);
-    if (!rows[0] || !rows[0].payload) return null;
-    return rows[0].payload as InstitutionalSnapshot;
-  } catch (error) {
-    console.error('Failed to load institutional snapshot:', error);
-    return null;
+  if (isSupabaseApiConfigured()) {
+    try {
+      return await sbLoadInstitutionalSnapshot();
+    } catch (error) {
+      console.error('Failed to load institutional snapshot from Supabase:', error);
+      return null;
+    }
   }
+  return null;
 }
 
 export async function saveInstitutionalSnapshotToDb(
   snapshot: InstitutionalSnapshot
 ): Promise<void> {
-  if (!isPostgresConfigured()) {
-    return;
-  }
-  try {
-    await db
-      .insert(institutionalSnapshots)
-      .values({
-        key: 'primary',
-        payload: snapshot,
-        updatedAt: new Date(),
-      })
-      .onConflictDoUpdate({
-        target: institutionalSnapshots.key,
-        set: {
+  if (isPostgresConfigured()) {
+    try {
+      await db
+        .insert(institutionalSnapshots)
+        .values({
+          key: 'primary',
           payload: snapshot,
           updatedAt: new Date(),
-        },
-      });
-  } catch (error) {
-    console.error('Failed to persist institutional snapshot:', error);
+        })
+        .onConflictDoUpdate({
+          target: institutionalSnapshots.key,
+          set: {
+            payload: snapshot,
+            updatedAt: new Date(),
+          },
+        });
+    } catch (error) {
+      console.error('Failed to persist institutional snapshot:', error);
+    }
+    return;
+  }
+  if (isSupabaseApiConfigured()) {
+    try {
+      await sbSaveInstitutionalSnapshot(snapshot);
+    } catch (error) {
+      console.error('Failed to persist institutional snapshot to Supabase:', error);
+    }
   }
 }
 
