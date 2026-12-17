@@ -20,10 +20,12 @@ export const adminCredentials = pgTable('admin_credentials', {
 
 export const portalCredentials = pgTable('portal_credentials', {
   id: serial('id').primaryKey(),
-  role: text('role').notNull().unique(),
-  actorId: text('actor_id').notNull(),
+  role: text('role').notNull(),
+  actorId: text('actor_id').notNull().unique(),
   displayName: text('display_name').notNull(),
   email: text('email').notNull(),
+  department: text('department').notNull().default('General'),
+  accountStatus: text('account_status').notNull().default('Active'),
   aliases: jsonb('aliases').$type<string[]>().notNull().default([]),
   passwordSalt: text('password_salt').notNull(),
   passwordHash: text('password_hash').notNull(),

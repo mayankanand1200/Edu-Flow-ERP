@@ -434,3 +434,34 @@ export function validateStudentCreateInput(input: {
   }
   return { valid: true };
 }
+
+export function validatePortalAccountCreateInput(input: {
+  role: string;
+  actorId: string;
+  displayName: string;
+  email: string;
+  department: string;
+  password?: string;
+}): { valid: boolean; error?: string } {
+  if (input.role !== 'faculty' && input.role !== 'college') {
+    return { valid: false, error: 'Portal role must be faculty or college.' };
+  }
+  if (!input.actorId.trim() || input.actorId.trim().length < 3) {
+    return { valid: false, error: 'Portal ID must be at least 3 characters (e.g. FAC-106 or COL-202).' };
+  }
+  if (!input.displayName.trim() || input.displayName.trim().length < 2) {
+    return { valid: false, error: 'Full name must be at least 2 characters.' };
+  }
+  const emailTrimmed = input.email.trim();
+  if (!emailTrimmed.includes('@') || !emailTrimmed.includes('.')) {
+    return { valid: false, error: 'Enter a valid campus email address.' };
+  }
+  if (!input.department.trim()) {
+    return { valid: false, error: 'Department is required.' };
+  }
+  if (input.password !== undefined && input.password.trim().length < 6) {
+    return { valid: false, error: 'Portal password must be at least 6 characters.' };
+  }
+  return { valid: true };
+}
+

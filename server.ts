@@ -9,7 +9,9 @@ import {
   authenticateStudent,
   createChangeRequest,
   createExamApplication,
+  createPortalAccountInDb,
   createStudentInDb,
+  deletePortalAccountInDb,
   deleteStudentInDb,
   ensureDatabaseSeeded,
   findAdminByIdentifier,
@@ -17,12 +19,16 @@ import {
   findStudentByIdentifier,
   getAdminAccountSummary,
   getUniversityPortalData,
+  listPortalAccountsFromDb,
   listStudentsFromDb,
+  loadInstitutionalSnapshotFromDb,
   payExamApplicationFee,
   resetAdminPasswordInDb,
   resetPortalRolePasswordInDb,
   resetStudentPasswordInDb,
+  saveInstitutionalSnapshotToDb,
   updateAdminCredentialsInDb,
+  updatePortalAccountInDb,
   updateStudentInDb,
 } from './src/db/universityRepo.ts';
 import {
@@ -46,6 +52,7 @@ import {
   validateAdminCredentialUpdate,
   validateAdmissionApplication,
   validatePasswordReset,
+  validatePortalAccountCreateInput,
   validateStudentCreateInput,
   validateTimetableSlot,
   verifyIamAccess,
@@ -547,6 +554,34 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
+  let dbInitPromise: Promise<void> | null = null;
+
+  async function syncFacultyFromDb(): Promise<void> {
+    try {
+      const facultyPortals = await listPortalAccountsFromDb('faculty');
+      for (const account of facultyPortals) {
+        const cleanName = account.displayName.split('·')[0].trim() || account.displayName;
+        const exists = store.faculty.some(
+          (f) =>
+            f.id.toLowerCase() === account.actorId.toLowerCase() ||
+            f.email.toLowerCase() === account.email.toLowerCase()
+        );
+        if (!exists) {
+          store.faculty.push({
+            id: account.actorId,
+            name: cleanName,
+            department: account.department || 'Computer Science',
+            email: account.email,
+            assignedCourses: [],
+            availableSlots: ['Mon 09:00', 'Tue 11:00', 'Wed 10:00', 'Thu 14:00'],
+          });
+        }
+      }
+    } catch (error) {
+      console.error('Failed to sync faculty accounts from database:', error);
+    }
+  }
+
   async function syncStudentsFromDb(): Promise<void> {
     try {
       store.students = await listStudentsFromDb();
@@ -554,6 +589,36 @@ async function startServer() {
       console.error('Failed to sync students from database:', error);
     }
   }
+
+  async function ensureInitialized(): Promise<void> {
+    if (!dbInitPromise) {
+      dbInitPromise = (async () => {
+        await ensureDatabaseSeeded();
+        const saved = await loadInstitutionalSnapshotFromDb();
+        if (saved) {
+          store = {
+            ...createInitialInstitutionalData(),
+            ...saved,
+          };
+        }
+        await syncStudentsFromDb();
+        await syncFacultyFromDb();
+      })().catch((err) => {
+        dbInitPromise = null;
+        console.warn('Lazy DB initialization notice:', err instanceof Error ? err.message : err);
+      });
+    }
+    await dbInitPromise;
+  }
+
+  function persistSnapshot(): void {
+    void saveInstitutionalSnapshotToDb(store);
+  }
+
+  app.use('/api', async (_req, _res, next) => {
+    await ensureInitialized();
+    next();
+  });
 
   function requireAdminAuth(
     req: express.Request,
@@ -580,13 +645,6 @@ async function startServer() {
     UserRole,
     { code: string; expiresAt: number; actorId: string }
   >();
-
-  void ensureDatabaseSeeded().catch((err) => {
-    console.warn(
-      'Initial database seed notice:',
-      err instanceof Error ? err.message : err
-    );
-  });
 
   app.post('/api/auth/login', async (req, res) => {
     const { role, actorId, password } = req.body ?? {};
@@ -734,6 +792,22 @@ async function startServer() {
         cleanId,
         cleanPassword
       );
+
+      if (result.suspended) {
+        pushAudit({
+          actorRole: portalRole,
+          actorId: result.account?.actorId ?? (cleanId || 'UNKNOWN'),
+          agentId: 'supervisor',
+          action: 'PORTAL_LOGIN_SUSPENDED',
+          targetResource: portalRole,
+          outcome: 'Denied',
+          details: `Login blocked because ${portalRole} portal account is suspended by Admin.`,
+        });
+        res.status(403).json({
+          error: `Your ${ROLE_PROFILES[portalRole].portalTitle} access is currently suspended. Contact Admin Dashboard.`,
+        });
+        return;
+      }
 
       if (!result.authenticated || !result.account) {
         pushAudit({
@@ -938,6 +1012,7 @@ async function startServer() {
       } else {
         const updated = await resetPortalRolePasswordInDb(
           portalRole as 'faculty' | 'college',
+          rawId || pending.actorId,
           String(newPassword)
         );
         if (!updated) {
@@ -1067,6 +1142,7 @@ async function startServer() {
           String(newPassword).trim().length > 0 ? ' and rotated password.' : '.'
         }`,
       });
+      persistSnapshot();
 
       res.json({
         ok: true,
@@ -1112,7 +1188,7 @@ async function startServer() {
       backlogs = 0,
       feeBalance = 0,
       password = '',
-      actorId = 'mayank',
+      actorId = 'admin',
     } = req.body ?? {};
 
     const validation = validateStudentCreateInput({
@@ -1192,6 +1268,7 @@ async function startServer() {
         outcome: 'Allowed',
         details: `Created student record for ${created.name} in ${created.department}.`,
       });
+      persistSnapshot();
 
       res.status(201).json({ student: created, state: store });
     } catch (err) {
@@ -1216,7 +1293,7 @@ async function startServer() {
       feeStatus,
       accountStatus,
       newPassword,
-      actorId = 'mayank',
+      actorId = 'admin',
     } = req.body ?? {};
 
     if (!targetId) {
@@ -1275,6 +1352,7 @@ async function startServer() {
         outcome: 'Allowed',
         details: `Updated student ${result.student.name} (Status: ${result.student.accountStatus}, Fee: $${result.student.feeBalance}).`,
       });
+      persistSnapshot();
 
       res.json({ student: result.student, state: store });
     } catch (err) {
@@ -1287,7 +1365,7 @@ async function startServer() {
 
   app.delete('/api/admin/students/:id', requireAdminAuth, async (req, res) => {
     const targetId = String(req.params.id ?? '').trim();
-    const actorId = String(req.query.actorId ?? 'mayank');
+    const actorId = String(req.query.actorId ?? 'admin');
     if (!targetId) {
       res.status(400).json({ error: 'Student ID is required.' });
       return;
@@ -1318,12 +1396,236 @@ async function startServer() {
         outcome: 'Allowed',
         details: `Removed student ${deleted.name} (${deleted.rollNumber ?? deleted.id}) from PostgreSQL.`,
       });
+      persistSnapshot();
 
       res.json({ deleted, state: store });
     } catch (err) {
       res.status(500).json({
         error:
           err instanceof Error ? err.message : 'Failed to delete student record.',
+      });
+    }
+  });
+
+  app.get('/api/admin/portals', requireAdminAuth, async (req, res) => {
+    const roleParam = req.query.role;
+    const roleFilter =
+      roleParam === 'faculty' || roleParam === 'college' ? roleParam : undefined;
+    try {
+      const accounts = await listPortalAccountsFromDb(roleFilter);
+      res.json({ accounts });
+    } catch (err) {
+      res.status(500).json({
+        error:
+          err instanceof Error ? err.message : 'Failed to load portal accounts.',
+      });
+    }
+  });
+
+  app.post('/api/admin/portals', requireAdminAuth, async (req, res) => {
+    const {
+      role = 'faculty',
+      actorId: targetActorId = '',
+      displayName = '',
+      email = '',
+      department = 'Computer Science',
+      password = '',
+      adminActorId = 'admin',
+    } = req.body ?? {};
+
+    const validation = validatePortalAccountCreateInput({
+      role: String(role),
+      actorId: String(targetActorId),
+      displayName: String(displayName),
+      email: String(email),
+      department: String(department),
+      password: String(password),
+    });
+
+    if (!validation.valid) {
+      res.status(400).json({ error: validation.error });
+      return;
+    }
+
+    try {
+      const portalRole = String(role) as 'faculty' | 'college';
+      const result = await createPortalAccountInDb({
+        role: portalRole,
+        actorId: String(targetActorId),
+        displayName: String(displayName),
+        email: String(email),
+        department: String(department),
+        password: String(password),
+      });
+
+      if (result.ok === false) {
+        res.status(409).json({ error: result.error });
+        return;
+      }
+
+      if (portalRole === 'faculty') {
+        await syncFacultyFromDb();
+      }
+
+      pushNotification({
+        sourceAgent: 'agent_8',
+        channels: ['Email', 'Push'],
+        recipientRole: 'admin',
+        recipientId: String(adminActorId),
+        severity: 'info',
+        title: `${portalRole === 'faculty' ? 'Faculty' : 'College'} Portal Created — ${result.account.actorId}`,
+        message: `Added ${result.account.displayName} (${result.account.email}) in PostgreSQL.`,
+      });
+
+      pushAudit({
+        actorRole: 'admin',
+        actorId: String(adminActorId),
+        agentId: 'agent_8',
+        action: 'ADMIN_PORTAL_ACCOUNT_CREATED',
+        targetResource: `${result.account.role}:${result.account.actorId}`,
+        outcome: 'Allowed',
+        details: `Provisioned ${result.account.role} portal account for ${result.account.displayName}.`,
+      });
+      persistSnapshot();
+
+      const accounts = await listPortalAccountsFromDb();
+      res.status(201).json({ account: result.account, accounts, state: store });
+    } catch (err) {
+      res.status(500).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Failed to create portal account.',
+      });
+    }
+  });
+
+  app.patch('/api/admin/portals/:actorId', requireAdminAuth, async (req, res) => {
+    const targetId = String(req.params.actorId ?? '').trim();
+    const {
+      displayName,
+      email,
+      department,
+      accountStatus,
+      newPassword,
+      adminActorId = 'admin',
+    } = req.body ?? {};
+
+    if (!targetId) {
+      res.status(400).json({ error: 'Portal actorId is required.' });
+      return;
+    }
+
+    if (
+      typeof newPassword === 'string' &&
+      newPassword.trim().length > 0 &&
+      newPassword.trim().length < 6
+    ) {
+      res.status(400).json({
+        error: 'Reset portal password must be at least 6 characters.',
+      });
+      return;
+    }
+
+    try {
+      const result = await updatePortalAccountInDb(targetId, {
+        displayName: typeof displayName === 'string' ? displayName : undefined,
+        email: typeof email === 'string' ? email : undefined,
+        department: typeof department === 'string' ? department : undefined,
+        accountStatus:
+          accountStatus === 'Active' || accountStatus === 'Suspended'
+            ? accountStatus
+            : undefined,
+        newPassword: typeof newPassword === 'string' ? newPassword : undefined,
+      });
+
+      if (result.ok === false) {
+        res.status(404).json({ error: result.error });
+        return;
+      }
+
+      if (result.account.role === 'faculty') {
+        const idx = store.faculty.findIndex(
+          (f) => f.id.toLowerCase() === result.account.actorId.toLowerCase()
+        );
+        const cleanName =
+          result.account.displayName.split('·')[0].trim() ||
+          result.account.displayName;
+        if (idx >= 0) {
+          store.faculty[idx] = {
+            ...store.faculty[idx],
+            name: cleanName,
+            department: result.account.department,
+            email: result.account.email,
+          };
+        } else {
+          await syncFacultyFromDb();
+        }
+      }
+
+      pushAudit({
+        actorRole: 'admin',
+        actorId: String(adminActorId),
+        agentId: 'agent_8',
+        action: 'ADMIN_PORTAL_ACCOUNT_UPDATED',
+        targetResource: result.account.actorId,
+        outcome: 'Allowed',
+        details: `Updated ${result.account.role} portal ${result.account.actorId} (Status: ${result.account.accountStatus}).`,
+      });
+      persistSnapshot();
+
+      const accounts = await listPortalAccountsFromDb();
+      res.json({ account: result.account, accounts, state: store });
+    } catch (err) {
+      res.status(500).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Failed to update portal account.',
+      });
+    }
+  });
+
+  app.delete('/api/admin/portals/:actorId', requireAdminAuth, async (req, res) => {
+    const targetId = String(req.params.actorId ?? '').trim();
+    const adminActorId = String(req.query.actorId ?? 'admin');
+    if (!targetId) {
+      res.status(400).json({ error: 'Portal actorId is required.' });
+      return;
+    }
+
+    try {
+      const deleted = await deletePortalAccountInDb(targetId);
+      if (!deleted) {
+        res.status(404).json({ error: 'Portal account not found.' });
+        return;
+      }
+
+      if (deleted.role === 'faculty') {
+        store.faculty = store.faculty.filter(
+          (f) => f.id.toLowerCase() !== deleted.actorId.toLowerCase()
+        );
+      }
+
+      pushAudit({
+        actorRole: 'admin',
+        actorId: adminActorId,
+        agentId: 'agent_8',
+        action: 'ADMIN_PORTAL_ACCOUNT_REMOVED',
+        targetResource: `${deleted.role}:${deleted.actorId}`,
+        outcome: 'Allowed',
+        details: `Removed ${deleted.role} portal account ${deleted.displayName} (${deleted.actorId}) from PostgreSQL.`,
+      });
+      persistSnapshot();
+
+      const accounts = await listPortalAccountsFromDb();
+      res.json({ deleted, accounts, state: store });
+    } catch (err) {
+      res.status(500).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Failed to delete portal account.',
       });
     }
   });
@@ -1522,13 +1824,16 @@ async function startServer() {
 
   app.get('/api/state', async (_req, res) => {
     await syncStudentsFromDb();
+    await syncFacultyFromDb();
     res.json(store);
   });
 
   app.post('/api/reset', async (_req, res) => {
     store = createInitialInstitutionalData();
     await syncStudentsFromDb();
+    await syncFacultyFromDb();
     passwordResetCodes.clear();
+    persistSnapshot();
     res.json(store);
   });
 
@@ -1574,6 +1879,7 @@ async function startServer() {
       outcome: 'Allowed',
       details: `Updated attendance to ${stats.attendedClasses}/${stats.totalClasses} (${stats.percentage}%).`,
     });
+    persistSnapshot();
 
     res.json({ stats, triggeredAlert, state: store });
   });
@@ -1630,6 +1936,7 @@ async function startServer() {
       outcome: 'Allowed',
       details: `Updated marks (${nextInternal}+${nextExternal}=${nextInternal + nextExternal}, ${letterGrade}).`,
     });
+    persistSnapshot();
 
     res.json({ mark, state: store });
   });
@@ -1686,6 +1993,7 @@ async function startServer() {
       outcome: 'Allowed',
       details: `Constraint solver approved ${roomId} (${studentCount}/${roomCapacity} seats).`,
     });
+    persistSnapshot();
 
     res.json({ slot: created, state: store });
   });
@@ -1725,6 +2033,7 @@ async function startServer() {
       outcome: 'Allowed',
       details: slot.notice,
     });
+    persistSnapshot();
 
     res.json({ slot, state: store });
   });
@@ -1770,6 +2079,7 @@ async function startServer() {
       outcome: 'Allowed',
       details: `Issued '${book.title}', due ${due.slice(0, 10)}.`,
     });
+    persistSnapshot();
 
     res.json({ loan, state: store });
   });
@@ -1817,12 +2127,13 @@ async function startServer() {
       outcome: 'Allowed',
       details: `Returned '${loan.bookTitle}' with calculated fine $${fine.fineAmount}.`,
     });
+    persistSnapshot();
 
     res.json({ loan, fine, state: store });
   });
 
   app.post('/api/fees/pay', requireAdminAuth, async (req, res) => {
-    const { studentId, actorRole = 'admin', actorId = 'mayank' } = req.body ?? {};
+    const { studentId, actorRole = 'admin', actorId = 'admin' } = req.body ?? {};
     const iam = verifyIamAccess(actorRole, 'agent_8');
     if (!iam.allowed) {
       res.status(403).json({ error: iam.reason });
@@ -1854,6 +2165,7 @@ async function startServer() {
       outcome: 'Allowed',
       details: `Reconciled $${settledAmount} tuition fee balance for ${student.name}.`,
     });
+    persistSnapshot();
 
     res.json({ student: updated.student, state: store });
   });
@@ -1896,6 +2208,7 @@ async function startServer() {
       outcome: 'Allowed',
       details: `Evaluated rubric (${result.totalAwarded}/${result.totalMax}, ${result.letterGrade}).`,
     });
+    persistSnapshot();
     res.json({ result, state: store });
   });
 
@@ -1956,6 +2269,7 @@ async function startServer() {
       outcome: 'Allowed',
       details: `Published '${notice.title}' (${notice.category}) to ${notice.audience}.`,
     });
+    persistSnapshot();
 
     res.json({ notice, state: store });
   });
@@ -2005,6 +2319,7 @@ async function startServer() {
       outcome: 'Allowed',
       details: `Received inquiry for ${application.department} from ${application.applicantName}.`,
     });
+    persistSnapshot();
 
     res.json({ application, state: store });
   });
@@ -2085,6 +2400,7 @@ async function startServer() {
       outcome: 'Allowed',
       details: `${nextStatus} application for ${appItem.applicantName} (${appItem.department}).`,
     });
+    persistSnapshot();
 
     res.json({ application: appItem, enrolledStudent, state: store });
   });
@@ -2261,6 +2577,7 @@ async function startServer() {
         createdAt: nowIso(),
       };
 
+      persistSnapshot();
       res.json({ execution: responsePayload, state: store });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Unknown Gemini API error';
@@ -2353,6 +2670,7 @@ async function startServer() {
           details: `Generated Gemini assistant output via ${modelName}.`,
         });
 
+        persistSnapshot();
         res.json({
           output: interaction.output_text ?? 'No output returned by Gemini.',
           modelUsed: modelName,

@@ -202,19 +202,19 @@ test('Admin credentials auto-seed, login, self-service username/password update,
   const client = createFakeSupabaseClient();
 
   const seeded = await sbEnsureDefaultAdminSeeded(client);
-  assert.equal(seeded.username, 'mayank');
+  assert.equal(seeded.username, 'admin');
 
-  const okLogin = await sbAuthenticateAdmin('mayank', 'mayank@1234', client);
+  const okLogin = await sbAuthenticateAdmin('admin', 'Admin@1234', client);
   assert.equal(okLogin.authenticated, true);
-  assert.equal(okLogin.account?.username, 'mayank');
+  assert.equal(okLogin.account?.username, 'admin');
 
-  const badLogin = await sbAuthenticateAdmin('mayank', 'wrong-pass', client);
+  const badLogin = await sbAuthenticateAdmin('admin', 'wrong-pass', client);
   assert.equal(badLogin.authenticated, false);
 
   const deniedUpdate = await sbUpdateAdminCredentials(
     {
       currentPassword: 'wrong',
-      newUsername: 'mayank_hod',
+      newUsername: 'admin_hod',
       newPassword: 'newpass@2026',
     },
     client
@@ -223,28 +223,28 @@ test('Admin credentials auto-seed, login, self-service username/password update,
 
   const updated = await sbUpdateAdminCredentials(
     {
-      currentPassword: 'mayank@1234',
-      newUsername: 'mayank_hod',
+      currentPassword: 'Admin@1234',
+      newUsername: 'admin_hod',
       newPassword: 'newpass@2026',
     },
     client
   );
   assert.equal(updated.ok, true);
   if (updated.ok) {
-    assert.equal(updated.account.username, 'mayank_hod');
+    assert.equal(updated.account.username, 'admin_hod');
   }
 
-  const oldPassLogin = await sbAuthenticateAdmin('mayank_hod', 'mayank@1234', client);
+  const oldPassLogin = await sbAuthenticateAdmin('admin_hod', 'Admin@1234', client);
   assert.equal(oldPassLogin.authenticated, false);
 
-  const newCredLogin = await sbAuthenticateAdmin('mayank_hod', 'newpass@2026', client);
+  const newCredLogin = await sbAuthenticateAdmin('admin_hod', 'newpass@2026', client);
   assert.equal(newCredLogin.authenticated, true);
 
-  const found = await sbFindAdminByIdentifier('mayank_hod', client);
-  assert.equal(found?.email, 'mayankanand1200@gmail.com');
+  const found = await sbFindAdminByIdentifier('admin_hod', client);
+  assert.equal(found?.email, 'admin@campus.edu');
 
   await sbResetAdminPassword('resetpass@2026', client);
-  const resetLogin = await sbAuthenticateAdmin('mayank_hod', 'resetpass@2026', client);
+  const resetLogin = await sbAuthenticateAdmin('admin_hod', 'resetpass@2026', client);
   assert.equal(resetLogin.authenticated, true);
 });
 
@@ -274,7 +274,7 @@ test('Faculty and College portal credentials persist and reset via Supabase API'
   const lookup = await sbFindPortalRoleAccount('faculty', 'bidisha.roy@campus.edu', client);
   assert.equal(lookup?.actorId, 'FAC-101');
 
-  await sbResetPortalRolePassword('college', 'college-new-2026', client);
+  await sbResetPortalRolePassword('college', 'COL-201', 'college-new-2026', client);
   const colOld = await sbAuthenticatePortalRoleAccount(
     'college',
     'COL-201',

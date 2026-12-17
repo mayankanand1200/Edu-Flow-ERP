@@ -68,16 +68,14 @@ let nextId = 100;
 
 export function memEnsureAdmin(): AdminAccountSummary {
   if (!memAdmin) {
-    const defaultUsername =
-      process.env.ADMIN_PORTAL_USERNAME?.trim().toLowerCase() || 'mayank';
-    const defaultPassword =
-      process.env.ADMIN_PORTAL_PASSCODE?.trim() || 'mayank@1234';
+    const defaultUsername = 'admin';
+    const defaultPassword = 'Admin@1234';
     const cred = hashPassword(defaultPassword);
     memAdmin = {
       id: 1,
       username: defaultUsername,
-      displayName: 'HOD SK Abdul Rahim · Admin',
-      email: 'mayankanand1200@gmail.com',
+      displayName: 'Chief Administrator · Admin',
+      email: 'admin@campus.edu',
       updatedAt: new Date().toISOString(),
       passwordSalt: cred.salt,
       passwordHash: cred.hash,
@@ -175,6 +173,8 @@ export function memEnsurePortals(): void {
       actorId: 'FAC-101',
       displayName: 'Bidisha Roy · Faculty Software',
       email: 'bidisha.roy@campus.edu',
+      department: 'Computer Science',
+      accountStatus: 'Active',
       aliases: ['fac-101', 'bidisha.roy@campus.edu'],
       updatedAt: new Date().toISOString(),
       passwordSalt: facultyCred.salt,
@@ -186,6 +186,8 @@ export function memEnsurePortals(): void {
       actorId: 'COL-201',
       displayName: 'Dr. Arjun Deshmukh · Dean of College Affairs',
       email: 'college@campus.edu',
+      department: 'College Administration',
+      accountStatus: 'Active',
       aliases: ['col-201', 'college@campus.edu'],
       updatedAt: new Date().toISOString(),
       passwordSalt: collegeCred.salt,
@@ -194,26 +196,138 @@ export function memEnsurePortals(): void {
   ];
 }
 
+function stripPortalSecret(row: MemPortalRecord): PortalRoleSummary {
+  const { passwordSalt: _s, passwordHash: _h, ...summary } = row;
+  return summary;
+}
+
+export function memListPortals(role?: 'faculty' | 'college'): PortalRoleSummary[] {
+  memEnsurePortals();
+  return memPortals!
+    .filter((p) => !role || p.role === role)
+    .map(stripPortalSecret);
+}
+
+export function memCreatePortal(input: {
+  role: 'faculty' | 'college';
+  actorId: string;
+  displayName: string;
+  email: string;
+  department: string;
+  password: string;
+}): { ok: true; account: PortalRoleSummary } | { ok: false; error: string } {
+  memEnsurePortals();
+  const cleanActorId = input.actorId.trim().toUpperCase();
+  const cleanEmail = input.email.trim().toLowerCase();
+  if (
+    memPortals!.some(
+      (p) =>
+        p.actorId.toLowerCase() === cleanActorId.toLowerCase() ||
+        p.email.toLowerCase() === cleanEmail
+    )
+  ) {
+    return {
+      ok: false,
+      error: 'A portal account with this ID or email already exists.',
+    };
+  }
+  const cred = hashPassword(input.password);
+  const record: MemPortalRecord = {
+    id: nextId++,
+    role: input.role,
+    actorId: cleanActorId,
+    displayName: input.displayName.trim(),
+    email: cleanEmail,
+    department: input.department.trim(),
+    accountStatus: 'Active',
+    aliases: [cleanActorId.toLowerCase(), cleanEmail],
+    updatedAt: new Date().toISOString(),
+    passwordSalt: cred.salt,
+    passwordHash: cred.hash,
+  };
+  memPortals!.push(record);
+  return { ok: true, account: stripPortalSecret(record) };
+}
+
+export function memUpdatePortal(
+  actorIdOrEmail: string,
+  updates: {
+    displayName?: string;
+    email?: string;
+    department?: string;
+    accountStatus?: 'Active' | 'Suspended';
+    newPassword?: string;
+  }
+): { ok: true; account: PortalRoleSummary } | { ok: false; error: string } {
+  memEnsurePortals();
+  const norm = actorIdOrEmail.trim().toLowerCase();
+  const idx = memPortals!.findIndex(
+    (p) =>
+      p.actorId.toLowerCase() === norm ||
+      p.email.toLowerCase() === norm ||
+      String(p.id) === norm
+  );
+  if (idx < 0) {
+    return { ok: false, error: 'Portal account not found.' };
+  }
+  const cur = memPortals![idx];
+  const nextEmail = updates.email?.trim().toLowerCase() || cur.email;
+  const cred =
+    updates.newPassword && updates.newPassword.trim().length >= 6
+      ? hashPassword(updates.newPassword.trim())
+      : null;
+  memPortals![idx] = {
+    ...cur,
+    displayName: updates.displayName?.trim() || cur.displayName,
+    email: nextEmail,
+    department: updates.department?.trim() || cur.department,
+    accountStatus:
+      updates.accountStatus === 'Suspended' || updates.accountStatus === 'Active'
+        ? updates.accountStatus
+        : cur.accountStatus,
+    aliases: Array.from(
+      new Set([cur.actorId.toLowerCase(), nextEmail, ...cur.aliases])
+    ),
+    ...(cred ? { passwordSalt: cred.salt, passwordHash: cred.hash } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+  return { ok: true, account: stripPortalSecret(memPortals![idx]) };
+}
+
+export function memDeletePortal(actorId: string): PortalRoleSummary | null {
+  memEnsurePortals();
+  const norm = actorId.trim().toLowerCase();
+  const idx = memPortals!.findIndex(
+    (p) => p.actorId.toLowerCase() === norm || String(p.id) === norm
+  );
+  if (idx < 0) return null;
+  const [removed] = memPortals!.splice(idx, 1);
+  return stripPortalSecret(removed);
+}
+
 export function memAuthenticatePortal(
   role: 'faculty' | 'college',
   identifier: string,
   password: string
-): { authenticated: boolean; account?: PortalRoleSummary } {
+): { authenticated: boolean; suspended?: boolean; account?: PortalRoleSummary } {
   memEnsurePortals();
   const norm = identifier.trim().toLowerCase();
   if (!norm || !password) return { authenticated: false };
-  const row = memPortals!.find((p) => p.role === role);
+  const row = memPortals!.find(
+    (p) =>
+      p.role === role &&
+      (p.actorId.toLowerCase() === norm ||
+        p.email.toLowerCase() === norm ||
+        p.aliases.some((a) => a.toLowerCase() === norm))
+  );
   if (!row) return { authenticated: false };
-  const matches =
-    row.actorId.toLowerCase() === norm ||
-    row.email.toLowerCase() === norm ||
-    row.aliases.some((a) => a.toLowerCase() === norm);
-  if (!matches) return { authenticated: false };
+  if (row.accountStatus === 'Suspended') {
+    return { authenticated: false, suspended: true, account: stripPortalSecret(row) };
+  }
   if (!verifyPassword(password, row.passwordSalt, row.passwordHash)) {
     return { authenticated: false };
   }
-  const { passwordSalt: _s, passwordHash: _h, ...summary } = row;
-  return { authenticated: true, account: summary };
+  return { authenticated: true, account: stripPortalSecret(row) };
 }
 
 export function memFindPortal(
@@ -223,23 +337,30 @@ export function memFindPortal(
   memEnsurePortals();
   const norm = identifier.trim().toLowerCase();
   if (!norm) return null;
-  const row = memPortals!.find((p) => p.role === role);
-  if (!row) return null;
-  const matches =
-    row.actorId.toLowerCase() === norm ||
-    row.email.toLowerCase() === norm ||
-    row.aliases.some((a) => a.toLowerCase() === norm);
-  if (!matches) return null;
-  const { passwordSalt: _s, passwordHash: _h, ...summary } = row;
-  return summary;
+  const row = memPortals!.find(
+    (p) =>
+      p.role === role &&
+      (p.actorId.toLowerCase() === norm ||
+        p.email.toLowerCase() === norm ||
+        p.aliases.some((a) => a.toLowerCase() === norm))
+  );
+  return row ? stripPortalSecret(row) : null;
 }
 
 export function memResetPortalPassword(
   role: 'faculty' | 'college',
+  identifier: string,
   newPassword: string
 ): PortalRoleSummary | null {
   memEnsurePortals();
-  const idx = memPortals!.findIndex((p) => p.role === role);
+  const norm = identifier.trim().toLowerCase();
+  const idx = memPortals!.findIndex(
+    (p) =>
+      p.role === role &&
+      (p.actorId.toLowerCase() === norm ||
+        p.email.toLowerCase() === norm ||
+        p.aliases.some((a) => a.toLowerCase() === norm))
+  );
   if (idx < 0) return null;
   const cred = hashPassword(newPassword);
   memPortals![idx] = {
@@ -248,8 +369,7 @@ export function memResetPortalPassword(
     passwordHash: cred.hash,
     updatedAt: new Date().toISOString(),
   };
-  const { passwordSalt: _s, passwordHash: _h, ...summary } = memPortals![idx];
-  return summary;
+  return stripPortalSecret(memPortals![idx]);
 }
 
 export function memEnsureStudents(): void {

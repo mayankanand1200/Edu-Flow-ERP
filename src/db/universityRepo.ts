@@ -1,6 +1,6 @@
 import { asc, desc, eq, ilike, or } from 'drizzle-orm';
 import { createInitialInstitutionalData } from '../core/blueprintData.ts';
-import type { StudentRecord } from '../core/types.ts';
+import type { InstitutionalSnapshot, StudentRecord } from '../core/types.ts';
 import { hashPassword, verifyPassword } from '../lib/serverAuth.ts';
 import { db, isPostgresConfigured } from './index.ts';
 import {
@@ -9,7 +9,9 @@ import {
   memAuthenticateStudent,
   memCreateChangeRequest,
   memCreateExamApplication,
+  memCreatePortal,
   memCreateStudent,
+  memDeletePortal,
   memDeleteStudent,
   memEnsureAdmin,
   memEnsurePortals,
@@ -19,18 +21,21 @@ import {
   memFindPortal,
   memFindStudent,
   memGetUniversityData,
+  memListPortals,
   memListStudents,
   memPayExamApplicationFee,
   memResetAdminPassword,
   memResetPortalPassword,
   memResetStudentPassword,
   memUpdateAdminCredentials,
+  memUpdatePortal,
   memUpdateStudent,
 } from './memoryFallback.ts';
 import {
   adminCredentials,
   changeRequests,
   examApplications,
+  institutionalSnapshots,
   portalCredentials,
   students,
   transactions,
@@ -106,6 +111,10 @@ async function runWithSupabaseFallback<T>(
     return pgFallbackFn();
   };
 
+  if (isPostgresConfigured()) {
+    return tryPgOrMemory();
+  }
+
   if (!isSupabaseApiConfigured()) {
     return tryPgOrMemory();
   }
@@ -159,6 +168,8 @@ function mapPortalRow(
     actorId: row.actorId,
     displayName: row.displayName,
     email: row.email,
+    department: row.department,
+    accountStatus: row.accountStatus === 'Suspended' ? 'Suspended' : 'Active',
     aliases: Array.isArray(row.aliases) ? row.aliases : [],
     updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
   };
@@ -187,18 +198,16 @@ export async function ensureDefaultAdminSeeded(): Promise<AdminAccountSummary> {
           };
         }
 
-        const defaultUsername =
-          process.env.ADMIN_PORTAL_USERNAME?.trim().toLowerCase() || 'mayank';
-        const defaultPassword =
-          process.env.ADMIN_PORTAL_PASSCODE?.trim() || 'mayank@1234';
+        const defaultUsername = 'admin';
+        const defaultPassword = 'Admin@1234';
         const cred = hashPassword(defaultPassword);
 
         const inserted = await db
           .insert(adminCredentials)
           .values({
             username: defaultUsername,
-            displayName: 'HOD SK Abdul Rahim · Admin',
-            email: 'mayankanand1200@gmail.com',
+            displayName: 'Chief Administrator · Admin',
+            email: 'admin@campus.edu',
             passwordSalt: cred.salt,
             passwordHash: cred.hash,
           })
@@ -456,6 +465,8 @@ export async function ensurePortalAccountsSeeded(): Promise<void> {
               actorId: 'FAC-101',
               displayName: 'Bidisha Roy · Faculty Software',
               email: 'bidisha.roy@campus.edu',
+              department: 'Computer Science',
+              accountStatus: 'Active',
               aliases: ['fac-101', 'bidisha.roy@campus.edu'],
               passwordSalt: facultyCred.salt,
               passwordHash: facultyCred.hash,
@@ -465,6 +476,8 @@ export async function ensurePortalAccountsSeeded(): Promise<void> {
               actorId: 'COL-201',
               displayName: 'Dr. Arjun Deshmukh · Dean of College Affairs',
               email: 'college@campus.edu',
+              department: 'College Administration',
+              accountStatus: 'Active',
               aliases: ['col-201', 'college@campus.edu'],
               passwordSalt: collegeCred.salt,
               passwordHash: collegeCred.hash,
@@ -482,11 +495,198 @@ export async function ensurePortalAccountsSeeded(): Promise<void> {
   );
 }
 
+export async function listPortalAccountsFromDb(
+  role?: 'faculty' | 'college'
+): Promise<PortalRoleSummary[]> {
+  return runWithSupabaseFallback(
+    'portal_credentials',
+    async () => memListPortals(role),
+    async () => {
+      await ensurePortalAccountsSeeded();
+      const rows = role
+        ? await db
+            .select()
+            .from(portalCredentials)
+            .where(eq(portalCredentials.role, role))
+            .orderBy(asc(portalCredentials.id))
+        : await db
+            .select()
+            .from(portalCredentials)
+            .orderBy(asc(portalCredentials.id));
+      return rows.map(mapPortalRow);
+    },
+    () => memListPortals(role)
+  );
+}
+
+export async function createPortalAccountInDb(input: {
+  role: 'faculty' | 'college';
+  actorId: string;
+  displayName: string;
+  email: string;
+  department: string;
+  password: string;
+}): Promise<
+  { ok: true; account: PortalRoleSummary } | { ok: false; error: string }
+> {
+  return runWithSupabaseFallback(
+    'portal_credentials',
+    async () => memCreatePortal(input),
+    async () => {
+      await ensurePortalAccountsSeeded();
+      const cleanActorId = input.actorId.trim().toUpperCase();
+      const cleanEmail = input.email.trim().toLowerCase();
+
+      const existing = await db
+        .select({ id: portalCredentials.id })
+        .from(portalCredentials)
+        .where(
+          or(
+            ilike(portalCredentials.actorId, cleanActorId),
+            ilike(portalCredentials.email, cleanEmail)
+          )
+        )
+        .limit(1);
+
+      if (existing.length > 0) {
+        return {
+          ok: false,
+          error: 'A portal account with this ID or email already exists.',
+        };
+      }
+
+      const cred = hashPassword(input.password);
+      const inserted = await db
+        .insert(portalCredentials)
+        .values({
+          role: input.role,
+          actorId: cleanActorId,
+          displayName: input.displayName.trim(),
+          email: cleanEmail,
+          department: input.department.trim(),
+          accountStatus: 'Active',
+          aliases: [cleanActorId.toLowerCase(), cleanEmail],
+          passwordSalt: cred.salt,
+          passwordHash: cred.hash,
+        })
+        .returning();
+
+      return { ok: true, account: mapPortalRow(inserted[0]) };
+    },
+    () => memCreatePortal(input)
+  );
+}
+
+export async function updatePortalAccountInDb(
+  actorIdOrEmail: string,
+  updates: {
+    displayName?: string;
+    email?: string;
+    department?: string;
+    accountStatus?: 'Active' | 'Suspended';
+    newPassword?: string;
+  }
+): Promise<
+  { ok: true; account: PortalRoleSummary } | { ok: false; error: string }
+> {
+  return runWithSupabaseFallback(
+    'portal_credentials',
+    async () => memUpdatePortal(actorIdOrEmail, updates),
+    async () => {
+      await ensurePortalAccountsSeeded();
+      const norm = actorIdOrEmail.trim().toLowerCase();
+      const rows = await db
+        .select()
+        .from(portalCredentials)
+        .where(
+          or(
+            ilike(portalCredentials.actorId, norm),
+            ilike(portalCredentials.email, norm)
+          )
+        )
+        .limit(1);
+
+      const row = rows[0];
+      if (!row) {
+        return { ok: false, error: 'Portal account not found in PostgreSQL.' };
+      }
+
+      const nextEmail = updates.email?.trim().toLowerCase() || row.email;
+      const passwordUpdate =
+        updates.newPassword && updates.newPassword.trim().length >= 6
+          ? hashPassword(updates.newPassword.trim())
+          : null;
+
+      const existingAliases = Array.isArray(row.aliases) ? row.aliases : [];
+      const nextAliases = Array.from(
+        new Set([row.actorId.toLowerCase(), nextEmail, ...existingAliases])
+      );
+
+      const updated = await db
+        .update(portalCredentials)
+        .set({
+          displayName: updates.displayName?.trim() || row.displayName,
+          email: nextEmail,
+          department: updates.department?.trim() || row.department,
+          accountStatus:
+            updates.accountStatus === 'Suspended' ||
+            updates.accountStatus === 'Active'
+              ? updates.accountStatus
+              : row.accountStatus,
+          aliases: nextAliases,
+          ...(passwordUpdate
+            ? {
+                passwordSalt: passwordUpdate.salt,
+                passwordHash: passwordUpdate.hash,
+              }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(portalCredentials.id, row.id))
+        .returning();
+
+      return { ok: true, account: mapPortalRow(updated[0]) };
+    },
+    () => memUpdatePortal(actorIdOrEmail, updates)
+  );
+}
+
+export async function deletePortalAccountInDb(
+  actorId: string
+): Promise<PortalRoleSummary | null> {
+  return runWithSupabaseFallback(
+    'portal_credentials',
+    async () => memDeletePortal(actorId),
+    async () => {
+      await ensurePortalAccountsSeeded();
+      const norm = actorId.trim();
+      const rows = await db
+        .select()
+        .from(portalCredentials)
+        .where(ilike(portalCredentials.actorId, norm))
+        .limit(1);
+
+      const row = rows[0];
+      if (!row) return null;
+
+      await db
+        .delete(portalCredentials)
+        .where(eq(portalCredentials.id, row.id));
+      return mapPortalRow(row);
+    },
+    () => memDeletePortal(actorId)
+  );
+}
+
 export async function authenticatePortalRoleAccount(
   role: 'faculty' | 'college',
   identifier: string,
   password: string
-): Promise<{ authenticated: boolean; account?: PortalRoleSummary }> {
+): Promise<{
+  authenticated: boolean;
+  suspended?: boolean;
+  account?: PortalRoleSummary;
+}> {
   return runWithSupabaseFallback(
     'portal_credentials',
     () => sbAuthenticatePortalRoleAccount(role, identifier, password),
@@ -498,21 +698,27 @@ export async function authenticatePortalRoleAccount(
       const rows = await db
         .select()
         .from(portalCredentials)
-        .where(eq(portalCredentials.role, role))
-        .limit(1);
+        .where(eq(portalCredentials.role, role));
 
-      const row = rows[0];
+      const row = rows.find((item) => {
+        const aliases = Array.isArray(item.aliases)
+          ? item.aliases.map((a) => String(a).toLowerCase())
+          : [];
+        return (
+          item.actorId.toLowerCase() === normalized ||
+          item.email.toLowerCase() === normalized ||
+          aliases.includes(normalized)
+        );
+      });
       if (!row) return { authenticated: false };
 
-      const aliases = Array.isArray(row.aliases)
-        ? row.aliases.map((a) => String(a).toLowerCase())
-        : [];
-      const matches =
-        row.actorId.toLowerCase() === normalized ||
-        row.email.toLowerCase() === normalized ||
-        aliases.includes(normalized);
-
-      if (!matches) return { authenticated: false };
+      if (row.accountStatus === 'Suspended') {
+        return {
+          authenticated: false,
+          suspended: true,
+          account: mapPortalRow(row),
+        };
+      }
 
       const ok = verifyPassword(password, row.passwordSalt, row.passwordHash);
       if (!ok) return { authenticated: false };
@@ -541,21 +747,20 @@ export async function findPortalRoleAccount(
       const rows = await db
         .select()
         .from(portalCredentials)
-        .where(eq(portalCredentials.role, role))
-        .limit(1);
+        .where(eq(portalCredentials.role, role));
 
-      const row = rows[0];
-      if (!row) return null;
+      const row = rows.find((item) => {
+        const aliases = Array.isArray(item.aliases)
+          ? item.aliases.map((a) => String(a).toLowerCase())
+          : [];
+        return (
+          item.actorId.toLowerCase() === normalized ||
+          item.email.toLowerCase() === normalized ||
+          aliases.includes(normalized)
+        );
+      });
 
-      const aliases = Array.isArray(row.aliases)
-        ? row.aliases.map((a) => String(a).toLowerCase())
-        : [];
-      const matches =
-        row.actorId.toLowerCase() === normalized ||
-        row.email.toLowerCase() === normalized ||
-        aliases.includes(normalized);
-
-      return matches ? mapPortalRow(row) : null;
+      return row ? mapPortalRow(row) : null;
     },
     () => memFindPortal(role, identifier)
   );
@@ -563,13 +768,15 @@ export async function findPortalRoleAccount(
 
 export async function resetPortalRolePasswordInDb(
   role: 'faculty' | 'college',
+  identifier: string,
   newPassword: string
 ): Promise<PortalRoleSummary | null> {
   return runWithSupabaseFallback(
     'portal_credentials',
-    () => sbResetPortalRolePassword(role, newPassword),
+    () => sbResetPortalRolePassword(role, identifier, newPassword),
     async () => {
-      await ensurePortalAccountsSeeded();
+      const target = await findPortalRoleAccount(role, identifier);
+      if (!target) return null;
       const cred = hashPassword(newPassword);
       const updated = await db
         .update(portalCredentials)
@@ -578,12 +785,12 @@ export async function resetPortalRolePasswordInDb(
           passwordHash: cred.hash,
           updatedAt: new Date(),
         })
-        .where(eq(portalCredentials.role, role))
+        .where(eq(portalCredentials.id, target.id))
         .returning();
 
       return updated[0] ? mapPortalRow(updated[0]) : null;
     },
-    () => memResetPortalPassword(role, newPassword)
+    () => memResetPortalPassword(role, identifier, newPassword)
   );
 }
 
@@ -1445,4 +1652,49 @@ export async function createChangeRequest(input: {
     () => memCreateChangeRequest(input)
   );
 }
+
+export async function loadInstitutionalSnapshotFromDb(): Promise<InstitutionalSnapshot | null> {
+  if (!isPostgresConfigured()) {
+    return null;
+  }
+  try {
+    const rows = await db
+      .select()
+      .from(institutionalSnapshots)
+      .where(eq(institutionalSnapshots.key, 'primary'))
+      .limit(1);
+    if (!rows[0] || !rows[0].payload) return null;
+    return rows[0].payload as InstitutionalSnapshot;
+  } catch (error) {
+    console.error('Failed to load institutional snapshot:', error);
+    return null;
+  }
+}
+
+export async function saveInstitutionalSnapshotToDb(
+  snapshot: InstitutionalSnapshot
+): Promise<void> {
+  if (!isPostgresConfigured()) {
+    return;
+  }
+  try {
+    await db
+      .insert(institutionalSnapshots)
+      .values({
+        key: 'primary',
+        payload: snapshot,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: institutionalSnapshots.key,
+        set: {
+          payload: snapshot,
+          updatedAt: new Date(),
+        },
+      });
+  } catch (error) {
+    console.error('Failed to persist institutional snapshot:', error);
+  }
+}
+
 

@@ -18,6 +18,8 @@ export interface PortalRoleSummary {
   actorId: string;
   displayName: string;
   email: string;
+  department: string;
+  accountStatus: 'Active' | 'Suspended';
   aliases: string[];
   updatedAt: string | null;
 }
@@ -58,6 +60,8 @@ interface SupabasePortalRow {
   actor_id: string;
   display_name: string;
   email: string;
+  department?: string;
+  account_status?: string;
   aliases: string[];
   password_salt: string;
   password_hash: string;
@@ -187,10 +191,8 @@ export async function sbEnsureDefaultAdminSeeded(
     };
   }
 
-  const defaultUsername =
-    process.env.ADMIN_PORTAL_USERNAME?.trim().toLowerCase() || 'mayank';
-  const defaultPassword =
-    process.env.ADMIN_PORTAL_PASSCODE?.trim() || 'mayank@1234';
+  const defaultUsername = 'admin';
+  const defaultPassword = 'Admin@1234';
   const cred = hashPassword(defaultPassword);
 
   const { data: inserted, error: insertError } = await client
@@ -198,8 +200,8 @@ export async function sbEnsureDefaultAdminSeeded(
     .upsert(
       {
         username: defaultUsername,
-        display_name: 'HOD SK Abdul Rahim · Admin',
-        email: 'mayankanand1200@gmail.com',
+        display_name: 'Chief Administrator · Admin',
+        email: 'admin@campus.edu',
         password_salt: cred.salt,
         password_hash: cred.hash,
       },
@@ -423,6 +425,8 @@ export async function sbEnsurePortalAccountsSeeded(
           actor_id: 'FAC-101',
           display_name: 'Bidisha Roy · Faculty Software',
           email: 'bidisha.roy@campus.edu',
+          department: 'Computer Science',
+          account_status: 'Active',
           aliases: ['fac-101', 'bidisha.roy@campus.edu'],
           password_salt: facultyCred.salt,
           password_hash: facultyCred.hash,
@@ -432,15 +436,32 @@ export async function sbEnsurePortalAccountsSeeded(
           actor_id: 'COL-201',
           display_name: 'Dr. Arjun Deshmukh · Dean of College Affairs',
           email: 'college@campus.edu',
+          department: 'College Administration',
+          account_status: 'Active',
           aliases: ['col-201', 'college@campus.edu'],
           password_salt: collegeCred.salt,
           password_hash: collegeCred.hash,
         },
       ],
-      { onConflict: 'role', ignoreDuplicates: true }
+      { onConflict: 'actor_id', ignoreDuplicates: true }
     );
 
   assertNoSupabaseError(upsertErr, 'portal_credentials seed');
+}
+
+function mapSupabasePortalRow(row: SupabasePortalRow): PortalRoleSummary {
+  const role = row.role === 'college' ? 'college' : 'faculty';
+  return {
+    id: row.id,
+    role,
+    actorId: row.actor_id,
+    displayName: row.display_name,
+    email: row.email,
+    department: row.department ?? 'General',
+    accountStatus: row.account_status === 'Suspended' ? 'Suspended' : 'Active',
+    aliases: Array.isArray(row.aliases) ? row.aliases : [],
+    updatedAt: row.updated_at ?? null,
+  };
 }
 
 export async function sbAuthenticatePortalRoleAccount(
@@ -448,7 +469,7 @@ export async function sbAuthenticatePortalRoleAccount(
   identifier: string,
   password: string,
   client: SupabaseClient = getSupabaseClient()
-): Promise<{ authenticated: boolean; account?: PortalRoleSummary }> {
+): Promise<{ authenticated: boolean; suspended?: boolean; account?: PortalRoleSummary }> {
   await sbEnsurePortalAccountsSeeded(client);
   const normalized = identifier.trim().toLowerCase();
   if (!normalized || !password) return { authenticated: false };
@@ -456,36 +477,30 @@ export async function sbAuthenticatePortalRoleAccount(
   const { data: rows, error } = await client
     .from('portal_credentials')
     .select('*')
-    .eq('role', role)
-    .limit(1);
+    .eq('role', role);
 
   assertNoSupabaseError(error, 'portal_credentials auth');
-  const row = rows?.[0] as SupabasePortalRow | undefined;
+  const row = ((rows ?? []) as SupabasePortalRow[]).find((item) => {
+    const aliases = Array.isArray(item.aliases)
+      ? item.aliases.map((a) => String(a).toLowerCase())
+      : [];
+    return (
+      item.actor_id.toLowerCase() === normalized ||
+      item.email.toLowerCase() === normalized ||
+      aliases.includes(normalized)
+    );
+  });
   if (!row) return { authenticated: false };
+  if (row.account_status === 'Suspended') {
+    return { authenticated: false, suspended: true, account: mapSupabasePortalRow(row) };
+  }
 
-  const aliases = Array.isArray(row.aliases)
-    ? row.aliases.map((a) => String(a).toLowerCase())
-    : [];
-  const matches =
-    row.actor_id.toLowerCase() === normalized ||
-    row.email.toLowerCase() === normalized ||
-    aliases.includes(normalized);
-
-  if (!matches) return { authenticated: false };
   const ok = verifyPassword(password, row.password_salt, row.password_hash);
   if (!ok) return { authenticated: false };
 
   return {
     authenticated: true,
-    account: {
-      id: row.id,
-      role,
-      actorId: row.actor_id,
-      displayName: row.display_name,
-      email: row.email,
-      aliases,
-      updatedAt: row.updated_at ?? null,
-    },
+    account: mapSupabasePortalRow(row),
   };
 }
 
@@ -501,39 +516,31 @@ export async function sbFindPortalRoleAccount(
   const { data: rows, error } = await client
     .from('portal_credentials')
     .select('*')
-    .eq('role', role)
-    .limit(1);
+    .eq('role', role);
 
   assertNoSupabaseError(error, 'portal_credentials find');
-  const row = rows?.[0] as SupabasePortalRow | undefined;
-  if (!row) return null;
+  const row = ((rows ?? []) as SupabasePortalRow[]).find((item) => {
+    const aliases = Array.isArray(item.aliases)
+      ? item.aliases.map((a) => String(a).toLowerCase())
+      : [];
+    return (
+      item.actor_id.toLowerCase() === normalized ||
+      item.email.toLowerCase() === normalized ||
+      aliases.includes(normalized)
+    );
+  });
 
-  const aliases = Array.isArray(row.aliases)
-    ? row.aliases.map((a) => String(a).toLowerCase())
-    : [];
-  const matches =
-    row.actor_id.toLowerCase() === normalized ||
-    row.email.toLowerCase() === normalized ||
-    aliases.includes(normalized);
-
-  if (!matches) return null;
-  return {
-    id: row.id,
-    role,
-    actorId: row.actor_id,
-    displayName: row.display_name,
-    email: row.email,
-    aliases,
-    updatedAt: row.updated_at ?? null,
-  };
+  return row ? mapSupabasePortalRow(row) : null;
 }
 
 export async function sbResetPortalRolePassword(
   role: 'faculty' | 'college',
+  identifier: string,
   newPassword: string,
   client: SupabaseClient = getSupabaseClient()
 ): Promise<PortalRoleSummary | null> {
-  await sbEnsurePortalAccountsSeeded(client);
+  const target = await sbFindPortalRoleAccount(role, identifier, client);
+  if (!target) return null;
   const cred = hashPassword(newPassword);
   const { data: updated, error } = await client
     .from('portal_credentials')
@@ -542,21 +549,12 @@ export async function sbResetPortalRolePassword(
       password_hash: cred.hash,
       updated_at: new Date().toISOString(),
     })
-    .eq('role', role)
+    .eq('id', target.id)
     .select('*');
 
   assertNoSupabaseError(error, 'portal_credentials reset');
   const row = updated?.[0] as SupabasePortalRow | undefined;
-  if (!row) return null;
-  return {
-    id: row.id,
-    role,
-    actorId: row.actor_id,
-    displayName: row.display_name,
-    email: row.email,
-    aliases: Array.isArray(row.aliases) ? row.aliases : [],
-    updatedAt: row.updated_at ?? null,
-  };
+  return row ? mapSupabasePortalRow(row) : null;
 }
 
 export async function sbEnsureStudentsSeeded(

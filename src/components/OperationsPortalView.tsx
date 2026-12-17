@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
   BookCheck,
+  Building2,
   CalendarX2,
   CheckCircle2,
   KeyRound,
@@ -12,6 +13,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  UserCheck,
   UserPlus,
 } from 'lucide-react';
 import {
@@ -25,6 +27,17 @@ import {
 import type { InstitutionalSnapshot, StudentRecord, UserRole } from '../core/types';
 import { safeParseJsonResponse } from '../lib/safeFetch';
 import type { AuthenticatedSession } from './LoginPage';
+
+interface PortalAccountRecord {
+  id: number;
+  role: 'faculty' | 'college';
+  actorId: string;
+  displayName: string;
+  email: string;
+  department: string;
+  accountStatus: 'Active' | 'Suspended';
+  updatedAt: string | null;
+}
 
 interface OperationsPortalViewProps {
   activeRole: UserRole;
@@ -127,7 +140,7 @@ export function OperationsPortalView({
 
   // Admin self-service credential change state
   const [adminNewUsername, setAdminNewUsername] = useState(
-    activeRole === 'admin' && actorId ? actorId : 'mayank'
+    activeRole === 'admin' && actorId ? actorId : 'admin'
   );
   const [adminCurrentPassword, setAdminCurrentPassword] = useState('');
   const [adminNewPassword, setAdminNewPassword] = useState('');
@@ -155,6 +168,52 @@ export function OperationsPortalView({
   const [editStFeeBalance, setEditStFeeBalance] = useState('0');
   const [editStPassword, setEditStPassword] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // Admin Faculty & College portal accounts management state
+  const [portalAccounts, setPortalAccounts] = useState<PortalAccountRecord[]>([]);
+  const [portalAccountsLoading, setPortalAccountsLoading] = useState(false);
+  const [portalFilter, setPortalFilter] = useState<'all' | 'faculty' | 'college'>('all');
+  const [showAddPortalForm, setShowAddPortalForm] = useState(false);
+  const [newPortalRole, setNewPortalRole] = useState<'faculty' | 'college'>('faculty');
+  const [newPortalActorId, setNewPortalActorId] = useState('');
+  const [newPortalName, setNewPortalName] = useState('');
+  const [newPortalEmail, setNewPortalEmail] = useState('');
+  const [newPortalDept, setNewPortalDept] = useState('Computer Science');
+  const [newPortalPassword, setNewPortalPassword] = useState('');
+
+  const [editingPortal, setEditingPortal] = useState<PortalAccountRecord | null>(null);
+  const [editPortalName, setEditPortalName] = useState('');
+  const [editPortalEmail, setEditPortalEmail] = useState('');
+  const [editPortalDept, setEditPortalDept] = useState('');
+  const [editPortalPassword, setEditPortalPassword] = useState('');
+  const [confirmDeletePortalId, setConfirmDeletePortalId] = useState<string | null>(null);
+
+  const loadPortalAccounts = useCallback(async () => {
+    if (activeRole !== 'admin' || !sessionToken) return;
+    setPortalAccountsLoading(true);
+    try {
+      const res = await fetch('/api/admin/portals', {
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      const parsed = await safeParseJsonResponse<{
+        accounts?: PortalAccountRecord[];
+        error?: string;
+      }>(res);
+      if (parsed.ok && Array.isArray(parsed.data?.accounts)) {
+        setPortalAccounts(parsed.data.accounts);
+      }
+    } catch {
+      // Ignore silent background load error
+    } finally {
+      setPortalAccountsLoading(false);
+    }
+  }, [activeRole, sessionToken]);
+
+  useEffect(() => {
+    if (activeRole === 'admin' && sessionToken) {
+      void loadPortalAccounts();
+    }
+  }, [activeRole, sessionToken, loadPortalAccounts]);
 
   async function handleUpdateAdminCredentials(e: React.FormEvent) {
     e.preventDefault();
@@ -238,7 +297,7 @@ export function OperationsPortalView({
           cgpa: Number(newStCgpa),
           feeBalance: Number(newStFeeBalance),
           password: newStPassword,
-          actorId: actorId ?? 'mayank',
+          actorId: actorId ?? 'admin',
         }),
       });
       const parsed = await safeParseJsonResponse<{
@@ -320,7 +379,7 @@ export function OperationsPortalView({
             backlogs: Number(editStBacklogs),
             feeBalance: Number(editStFeeBalance),
             newPassword: editStPassword.trim() || undefined,
-            actorId: actorId ?? 'mayank',
+            actorId: actorId ?? 'admin',
           }),
         }
       );
@@ -373,7 +432,7 @@ export function OperationsPortalView({
           headers,
           body: JSON.stringify({
             accountStatus: nextStatus,
-            actorId: actorId ?? 'mayank',
+            actorId: actorId ?? 'admin',
           }),
         }
       );
@@ -416,7 +475,7 @@ export function OperationsPortalView({
         headers.Authorization = `Bearer ${sessionToken}`;
       }
       const res = await fetch(
-        `/api/admin/students/${encodeURIComponent(st.id)}?actorId=${encodeURIComponent(actorId ?? 'mayank')}`,
+        `/api/admin/students/${encodeURIComponent(st.id)}?actorId=${encodeURIComponent(actorId ?? 'admin')}`,
         {
           method: 'DELETE',
           headers,
@@ -450,6 +509,256 @@ export function OperationsPortalView({
       setStatusMessage({
         type: 'error',
         text: err instanceof Error ? err.message : 'Network error deleting student.',
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleCreatePortalAccount(e: React.FormEvent) {
+    e.preventDefault();
+    setBusyKey('admin-add-portal');
+    setStatusMessage(null);
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (sessionToken) {
+        headers.Authorization = `Bearer ${sessionToken}`;
+      }
+      const res = await fetch('/api/admin/portals', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          role: newPortalRole,
+          actorId: newPortalActorId,
+          displayName: newPortalName,
+          email: newPortalEmail,
+          department: newPortalDept,
+          password: newPortalPassword,
+          adminActorId: actorId ?? 'admin',
+        }),
+      });
+      const parsed = await safeParseJsonResponse<{
+        account?: PortalAccountRecord;
+        accounts?: PortalAccountRecord[];
+        state?: InstitutionalSnapshot;
+        error?: string;
+      }>(res);
+      const json = parsed.data;
+      if (!parsed.ok || !json?.account) {
+        setStatusMessage({
+          type: 'error',
+          text: parsed.error ?? json?.error ?? 'Failed to create portal account.',
+        });
+        return;
+      }
+      if (Array.isArray(json.accounts)) {
+        setPortalAccounts(json.accounts);
+      } else {
+        void loadPortalAccounts();
+      }
+      if (json.state) {
+        onRefreshState(json.state);
+      }
+      setStatusMessage({
+        type: 'success',
+        text: `Added ${json.account.role === 'faculty' ? 'Faculty' : 'College'} Portal account: ${json.account.displayName} (${json.account.actorId}).`,
+      });
+      setNewPortalActorId('');
+      setNewPortalName('');
+      setNewPortalEmail('');
+      setNewPortalPassword('');
+      setShowAddPortalForm(false);
+    } catch (err: unknown) {
+      setStatusMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Network error adding portal account.',
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  function startEditingPortalAccount(acc: PortalAccountRecord) {
+    setEditingPortal(acc);
+    setEditPortalName(acc.displayName);
+    setEditPortalEmail(acc.email);
+    setEditPortalDept(acc.department);
+    setEditPortalPassword('');
+    setConfirmDeletePortalId(null);
+  }
+
+  async function handleSavePortalEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingPortal) return;
+    setBusyKey(`edit-portal-${editingPortal.actorId}`);
+    setStatusMessage(null);
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (sessionToken) {
+        headers.Authorization = `Bearer ${sessionToken}`;
+      }
+      const res = await fetch(
+        `/api/admin/portals/${encodeURIComponent(editingPortal.actorId)}`,
+        {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({
+            displayName: editPortalName,
+            email: editPortalEmail,
+            department: editPortalDept,
+            newPassword: editPortalPassword.trim() || undefined,
+            adminActorId: actorId ?? 'admin',
+          }),
+        }
+      );
+      const parsed = await safeParseJsonResponse<{
+        account?: PortalAccountRecord;
+        accounts?: PortalAccountRecord[];
+        state?: InstitutionalSnapshot;
+        error?: string;
+      }>(res);
+      const json = parsed.data;
+      if (!parsed.ok || !json?.account) {
+        setStatusMessage({
+          type: 'error',
+          text: parsed.error ?? json?.error ?? 'Failed to update portal account.',
+        });
+        return;
+      }
+      if (Array.isArray(json.accounts)) {
+        setPortalAccounts(json.accounts);
+      } else {
+        void loadPortalAccounts();
+      }
+      if (json.state) {
+        onRefreshState(json.state);
+      }
+      setStatusMessage({
+        type: 'success',
+        text: `Updated ${json.account.displayName} (${json.account.actorId}).`,
+      });
+      setEditingPortal(null);
+    } catch (err: unknown) {
+      setStatusMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Network error updating portal account.',
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleTogglePortalStatus(acc: PortalAccountRecord) {
+    const nextStatus = acc.accountStatus === 'Suspended' ? 'Active' : 'Suspended';
+    setBusyKey(`status-portal-${acc.actorId}`);
+    setStatusMessage(null);
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (sessionToken) {
+        headers.Authorization = `Bearer ${sessionToken}`;
+      }
+      const res = await fetch(
+        `/api/admin/portals/${encodeURIComponent(acc.actorId)}`,
+        {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({
+            accountStatus: nextStatus,
+            adminActorId: actorId ?? 'admin',
+          }),
+        }
+      );
+      const parsed = await safeParseJsonResponse<{
+        account?: PortalAccountRecord;
+        accounts?: PortalAccountRecord[];
+        state?: InstitutionalSnapshot;
+        error?: string;
+      }>(res);
+      const json = parsed.data;
+      if (!parsed.ok || !json?.account) {
+        setStatusMessage({
+          type: 'error',
+          text: parsed.error ?? json?.error ?? 'Failed to update portal status.',
+        });
+        return;
+      }
+      if (Array.isArray(json.accounts)) {
+        setPortalAccounts(json.accounts);
+      } else {
+        void loadPortalAccounts();
+      }
+      if (json.state) {
+        onRefreshState(json.state);
+      }
+      setStatusMessage({
+        type: 'success',
+        text: `${json.account.displayName} (${json.account.actorId}) set to ${nextStatus}.`,
+      });
+    } catch (err: unknown) {
+      setStatusMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Network error updating portal status.',
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleDeletePortalAccount(acc: PortalAccountRecord) {
+    setBusyKey(`del-portal-${acc.actorId}`);
+    setStatusMessage(null);
+    try {
+      const headers: Record<string, string> = {};
+      if (sessionToken) {
+        headers.Authorization = `Bearer ${sessionToken}`;
+      }
+      const res = await fetch(
+        `/api/admin/portals/${encodeURIComponent(acc.actorId)}?actorId=${encodeURIComponent(actorId ?? 'admin')}`,
+        {
+          method: 'DELETE',
+          headers,
+        }
+      );
+      const parsed = await safeParseJsonResponse<{
+        deleted?: PortalAccountRecord;
+        accounts?: PortalAccountRecord[];
+        state?: InstitutionalSnapshot;
+        error?: string;
+      }>(res);
+      const json = parsed.data;
+      if (!parsed.ok || !json?.deleted) {
+        setStatusMessage({
+          type: 'error',
+          text: parsed.error ?? json?.error ?? 'Failed to remove portal account.',
+        });
+        return;
+      }
+      if (Array.isArray(json.accounts)) {
+        setPortalAccounts(json.accounts);
+      } else {
+        void loadPortalAccounts();
+      }
+      if (json.state) {
+        onRefreshState(json.state);
+      }
+      setConfirmDeletePortalId(null);
+      if (editingPortal?.actorId === acc.actorId) {
+        setEditingPortal(null);
+      }
+      setStatusMessage({
+        type: 'success',
+        text: `Removed ${json.deleted.role} portal account ${json.deleted.displayName} (${json.deleted.actorId}).`,
+      });
+    } catch (err: unknown) {
+      setStatusMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Network error deleting portal account.',
       });
     } finally {
       setBusyKey(null);
@@ -920,35 +1229,35 @@ export function OperationsPortalView({
                                 postAction(
                                   `${rec.id}-p`,
                                   '/api/attendance/mark',
-                                  {
-                                    studentId: rec.studentId,
-                                    courseCode: rec.courseCode,
-                                    present: true,
-                                    actorRole: activeRole,
-                                    actorId: 'FAC-101',
-                                  },
-                                  () =>
-                                    `Marked ${st?.name ?? rec.studentId} present in ${rec.courseCode}.`
-                                )
-                              }
-                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                            >
-                              Mark Present
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyKey === `${rec.id}-a`}
-                              onClick={() =>
-                                postAction(
-                                  `${rec.id}-a`,
-                                  '/api/attendance/mark',
-                                  {
-                                    studentId: rec.studentId,
-                                    courseCode: rec.courseCode,
-                                    present: false,
-                                    actorRole: activeRole,
-                                    actorId: 'FAC-101',
-                                  },
+                                    {
+                                      studentId: rec.studentId,
+                                      courseCode: rec.courseCode,
+                                      present: true,
+                                      actorRole: activeRole,
+                                      actorId: actorId ?? 'FAC-101',
+                                    },
+                                    () =>
+                                      `Marked ${st?.name ?? rec.studentId} present in ${rec.courseCode}.`
+                                  )
+                                }
+                                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                              >
+                                Mark Present
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyKey === `${rec.id}-a`}
+                                onClick={() =>
+                                  postAction(
+                                    `${rec.id}-a`,
+                                    '/api/attendance/mark',
+                                    {
+                                      studentId: rec.studentId,
+                                      courseCode: rec.courseCode,
+                                      present: false,
+                                      actorRole: activeRole,
+                                      actorId: actorId ?? 'FAC-101',
+                                    },
                                   (json) =>
                                     json.triggeredAlert
                                       ? `Marked absent in ${rec.courseCode}. Attendance fell below 75% — Alert Trigger dispatched.`
@@ -1010,7 +1319,7 @@ export function OperationsPortalView({
                         postAction(
                           `tt-${slot.id}`,
                           '/api/timetable/cancel',
-                          { slotId: slot.id, actorRole: activeRole, actorId: 'FAC-101' },
+                          { slotId: slot.id, actorRole: activeRole, actorId: actorId ?? 'FAC-101' },
                           () =>
                             `Updated ${slot.courseCode} status and dispatched Calendar Sync + Notice Board Broadcast.`
                         )
@@ -1040,7 +1349,7 @@ export function OperationsPortalView({
                       roomCapacity: Number(slotCapacity),
                       studentCount: Number(slotStudents),
                       actorRole: activeRole,
-                      actorId: 'FAC-101',
+                      actorId: actorId ?? 'FAC-101',
                     },
                     () => `Constraint Solver verified and allocated ${slotCourse} in ${slotRoom}.`
                   );
@@ -1146,7 +1455,7 @@ export function OperationsPortalView({
                         internalMarks: Number(internalInput),
                         externalMarks: Number(externalInput),
                         actorRole: activeRole,
-                        actorId: 'FAC-101',
+                        actorId: actorId ?? 'FAC-101',
                       },
                       () =>
                         `Uploaded marks for ${markStudentId} (${markCourseCode}) and recalculated CGPA.`
@@ -1291,7 +1600,7 @@ export function OperationsPortalView({
                                 studentId: 'STU-2026-001',
                                 courseCode: 'CS601',
                                 actorRole: activeRole,
-                                actorId: 'FAC-101',
+                                actorId: actorId ?? 'FAC-101',
                               },
                               () =>
                                 `Rubric evaluation (${evalPreview.letterGrade}) saved and student notified.`
@@ -1370,7 +1679,7 @@ export function OperationsPortalView({
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                   Active username:{' '}
                   <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                    @{actorId ?? 'mayank'}
+                    @{actorId ?? 'admin'}
                   </span>{' '}
                   · Update Admin username or password anytime (stored hashed in PostgreSQL)
                 </p>
@@ -1952,7 +2261,7 @@ export function OperationsPortalView({
                                     {
                                       studentId: st.id,
                                       actorRole: activeRole,
-                                      actorId: actorId ?? 'mayank',
+                                      actorId: actorId ?? 'admin',
                                     },
                                     () => `Reconciled tuition ledger for ${st.name}.`
                                   )
@@ -1997,6 +2306,419 @@ export function OperationsPortalView({
                   })}
                 </tbody>
               </table>
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
+              <div>
+                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                  Faculty &amp; College Portal Accounts (Admin Control)
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  Add, edit, reset passwords, suspend/activate, or remove Faculty &amp; College Portal accounts in PostgreSQL
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="tablist"
+                  aria-label="Filter portal accounts"
+                  className="inline-flex rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
+                >
+                  {(
+                    [
+                      { id: 'all', label: 'All Portals' },
+                      { id: 'faculty', label: 'Faculty Portal' },
+                      { id: 'college', label: 'College Portal' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={portalFilter === tab.id}
+                      onClick={() => setPortalFilter(tab.id)}
+                      className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                        portalFilter === tab.id
+                          ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAddPortalForm((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-sky-700 whitespace-nowrap"
+                >
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {showAddPortalForm ? 'Close Portal Form' : 'Add Faculty / College Portal'}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {showAddPortalForm && (
+              <form
+                onSubmit={handleCreatePortalAccount}
+                className="mt-4 rounded-xl border border-sky-200 bg-sky-50/50 p-4 dark:border-sky-900/50 dark:bg-sky-950/20"
+              >
+                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  Create Faculty or College Portal Account
+                </div>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div>
+                    <label
+                      htmlFor="add-portal-role"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Portal Type
+                    </label>
+                    <select
+                      id="add-portal-role"
+                      value={newPortalRole}
+                      onChange={(e) =>
+                        setNewPortalRole(e.target.value as 'faculty' | 'college')
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    >
+                      <option value="faculty">Faculty Portal</option>
+                      <option value="college">College Portal</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="add-portal-actor-id"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Portal Login ID
+                    </label>
+                    <input
+                      id="add-portal-actor-id"
+                      type="text"
+                      required
+                      value={newPortalActorId}
+                      onChange={(e) => setNewPortalActorId(e.target.value)}
+                      placeholder={newPortalRole === 'faculty' ? 'e.g. FAC-106' : 'e.g. COL-202'}
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="add-portal-name"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Display Name
+                    </label>
+                    <input
+                      id="add-portal-name"
+                      type="text"
+                      required
+                      value={newPortalName}
+                      onChange={(e) => setNewPortalName(e.target.value)}
+                      placeholder={
+                        newPortalRole === 'faculty'
+                          ? 'e.g. Dr. Ananya Sen'
+                          : 'e.g. Prof. Vikram Mehta · Dean'
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="add-portal-email"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Campus Email
+                    </label>
+                    <input
+                      id="add-portal-email"
+                      type="email"
+                      required
+                      value={newPortalEmail}
+                      onChange={(e) => setNewPortalEmail(e.target.value)}
+                      placeholder="staff@campus.edu"
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="add-portal-dept"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Department / Office
+                    </label>
+                    <input
+                      id="add-portal-dept"
+                      type="text"
+                      required
+                      value={newPortalDept}
+                      onChange={(e) => setNewPortalDept(e.target.value)}
+                      placeholder="Computer Science"
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="add-portal-password"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Portal Password (min 6 chars)
+                    </label>
+                    <input
+                      id="add-portal-password"
+                      type="password"
+                      required
+                      minLength={6}
+                      value={newPortalPassword}
+                      onChange={(e) => setNewPortalPassword(e.target.value)}
+                      placeholder="Initial login password"
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+                <div className="mt-3 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddPortalForm(false)}
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busyKey === 'admin-add-portal'}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-sky-600 dark:hover:bg-sky-500"
+                  >
+                    {busyKey === 'admin-add-portal' ? 'Saving...' : 'Save Portal Account'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {editingPortal && (
+              <form
+                onSubmit={handleSavePortalEdit}
+                className="mt-4 rounded-xl border border-amber-200 bg-amber-50/40 p-4 dark:border-amber-900/50 dark:bg-amber-950/20"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Edit {editingPortal.role === 'faculty' ? 'Faculty' : 'College'} Portal:{' '}
+                    {editingPortal.displayName} ({editingPortal.actorId})
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingPortal(null)}
+                    className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                  >
+                    Close
+                  </button>
+                </div>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div>
+                    <label
+                      htmlFor="edit-portal-name"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Display Name
+                    </label>
+                    <input
+                      id="edit-portal-name"
+                      type="text"
+                      required
+                      value={editPortalName}
+                      onChange={(e) => setEditPortalName(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="edit-portal-email"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Campus Email
+                    </label>
+                    <input
+                      id="edit-portal-email"
+                      type="email"
+                      required
+                      value={editPortalEmail}
+                      onChange={(e) => setEditPortalEmail(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="edit-portal-dept"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Department / Office
+                    </label>
+                    <input
+                      id="edit-portal-dept"
+                      type="text"
+                      required
+                      value={editPortalDept}
+                      onChange={(e) => setEditPortalDept(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="edit-portal-pass"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Reset Password (Optional)
+                    </label>
+                    <input
+                      id="edit-portal-pass"
+                      type="password"
+                      value={editPortalPassword}
+                      onChange={(e) => setEditPortalPassword(e.target.value)}
+                      placeholder="Leave blank to keep current"
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+                <div className="mt-3 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingPortal(null)}
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busyKey === `edit-portal-${editingPortal.actorId}`}
+                    className="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-medium text-white hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500"
+                  >
+                    Save Changes
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="mt-4 overflow-x-auto">
+              {portalAccountsLoading && portalAccounts.length === 0 ? (
+                <div className="flex items-center gap-2 py-6 text-xs text-slate-500 dark:text-slate-400">
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Loading Faculty &amp; College portal accounts...</span>
+                </div>
+              ) : (
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs font-medium text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                      <th className="py-2 pr-3">Account</th>
+                      <th className="py-2 px-3">Portal Role</th>
+                      <th className="py-2 px-3">Department</th>
+                      <th className="py-2 px-3">Access</th>
+                      <th className="py-2 pl-3 text-right">Admin Controls</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {portalAccounts
+                      .filter(
+                        (acc) => portalFilter === 'all' || acc.role === portalFilter
+                      )
+                      .map((acc) => {
+                        const isSuspended = acc.accountStatus === 'Suspended';
+                        return (
+                          <tr key={acc.actorId} className="h-14">
+                            <td className="py-2 pr-3">
+                              <div className="font-medium text-slate-900 dark:text-slate-100">
+                                {acc.displayName}
+                              </div>
+                              <div className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                                {acc.actorId} · {acc.email}
+                              </div>
+                            </td>
+                            <td className="py-2 px-3 text-xs font-medium">
+                              {acc.role === 'faculty' ? (
+                                <span className="inline-flex items-center gap-1.5 text-sky-700 dark:text-sky-400">
+                                  <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Faculty Portal
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1.5 text-indigo-700 dark:text-indigo-400">
+                                  <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  College Portal
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2 px-3 text-xs text-slate-700 dark:text-slate-300">
+                              {acc.department}
+                            </td>
+                            <td className="py-2 px-3 text-xs font-medium">
+                              {isSuspended ? (
+                                <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-400">
+                                  <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Suspended
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+                                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Active
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2 pl-3 text-right">
+                              <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => startEditingPortalAccount(acc)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                                >
+                                  <Pencil className="h-3 w-3" aria-hidden="true" />
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyKey === `status-portal-${acc.actorId}`}
+                                  onClick={() => handleTogglePortalStatus(acc)}
+                                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                                >
+                                  {isSuspended ? 'Activate' : 'Suspend'}
+                                </button>
+                                {confirmDeletePortalId === acc.actorId ? (
+                                  <div className="inline-flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={busyKey === `del-portal-${acc.actorId}`}
+                                      onClick={() => handleDeletePortalAccount(acc)}
+                                      className="rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-red-700 whitespace-nowrap"
+                                    >
+                                      Confirm Remove
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeletePortalId(null)}
+                                      className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeletePortalId(acc.actorId)}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+                                  >
+                                    <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                    Remove
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              )}
             </div>
           </section>
         </>
@@ -2118,7 +2840,7 @@ export function OperationsPortalView({
                           audience: noticeAudience,
                           summary: noticeSummary,
                           actorRole: activeRole,
-                          actorId: 'COL-201',
+                          actorId: actorId ?? 'COL-201',
                         },
                         () => {
                           setNoticeTitle('');
@@ -2314,7 +3036,7 @@ export function OperationsPortalView({
                               applicationId: item.id,
                               decision: 'Approved',
                               actorRole: activeRole,
-                              actorId: 'COL-201',
+                              actorId: actorId ?? 'COL-201',
                             },
                             () =>
                               `Approved & enrolled ${item.applicantName} into ${item.department}.`
@@ -2338,7 +3060,7 @@ export function OperationsPortalView({
                               applicationId: item.id,
                               decision: 'Waitlisted',
                               actorRole: activeRole,
-                              actorId: 'COL-201',
+                              actorId: actorId ?? 'COL-201',
                             },
                             () => `Placed ${item.applicantName} on waitlist.`
                           )
@@ -2399,7 +3121,7 @@ export function OperationsPortalView({
                           {
                             slotId: slot.id,
                             actorRole: activeRole,
-                            actorId: 'COL-201',
+                            actorId: actorId ?? 'COL-201',
                           },
                           () =>
                             slot.status === 'Cancelled'
@@ -2483,7 +3205,7 @@ export function OperationsPortalView({
                                   isbn: book.isbn,
                                   studentId: issueStudentId,
                                   actorRole: activeRole,
-                                  actorId: 'COL-201',
+                                  actorId: actorId ?? 'COL-201',
                                 },
                                 () => `Issued '${book.title}' to ${issueStudentId}.`
                               )
@@ -2555,7 +3277,7 @@ export function OperationsPortalView({
                                   {
                                     loanId: loan.id,
                                     actorRole: activeRole,
-                                    actorId: 'COL-201',
+                                    actorId: actorId ?? 'COL-201',
                                   },
                                   () =>
                                     `Returned '${loan.bookTitle}'. Calculated fine: $${fine.fineAmount.toFixed(2)}.`
