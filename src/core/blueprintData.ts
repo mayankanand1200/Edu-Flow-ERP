@@ -18,7 +18,7 @@ export const ROLE_PROFILES: Record<
 > = {
   student: {
     label: 'Student Portal',
-    portalTitle: 'Student Portal (Mobile & Web)',
+    portalTitle: 'Student Portal',
     actorId: 'STU-2026-001',
     actorName: 'Gyan · B.Tech CSE (Sem 6)',
     clearanceSummary: 'Self-Service Academic, Attendance, Library, Placement & RAG Notes',
@@ -72,7 +72,7 @@ export const ARCHITECTURE_LAYERS: ArchitectureLayer[] = [
     title: '1. Interface & Entry Points',
     subtitle: 'User Roles & Client Layer',
     components: [
-      'Student Portal (Mobile & Web)',
+      'Student Portal',
       'Faculty Portal',
       'Admin Dashboard',
       'College Portal',

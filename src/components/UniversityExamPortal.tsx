@@ -14,7 +14,6 @@ import {
   LayoutDashboard,
   Loader2,
   LogOut,
-  Phone,
   Shield,
   User,
   Users,
@@ -452,10 +451,7 @@ export function UniversityExamPortal({
       <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col justify-between gap-4 border-b border-slate-100 pb-4 dark:border-slate-800 md:flex-row md:items-center">
           <div className="min-w-0">
-            <div className="text-xs font-medium text-sky-700 dark:text-sky-400">
-              Maulana Abul Kalam Azad University of Technology · Session 2026-27
-            </div>
-            <h2 className="mt-1 font-display text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            <h2 className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
               Welcome, {displayStudentName}
             </h2>
             <p className="mt-1 break-words text-xs text-slate-600 dark:text-slate-400">
@@ -736,22 +732,6 @@ export function UniversityExamPortal({
                         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                           Follow these steps before you apply or pay.
                         </p>
-                      </div>
-                      <div className="flex flex-wrap gap-4 text-xs">
-                        <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
-                          <Phone className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
-                          <span>
-                            Payment Issues:{' '}
-                            <strong className="font-mono tabular-nums">+91 8282071882</strong>
-                          </span>
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
-                          <Phone className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
-                          <span>
-                            CA4 Exam Issues:{' '}
-                            <strong className="font-mono tabular-nums">03340585123</strong>
-                          </span>
-                        </span>
                       </div>
                     </div>
 
@@ -1112,9 +1092,6 @@ export function UniversityExamPortal({
                       <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                         Make Payment &amp; Examination Fee Gateway
                       </h3>
-                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                        Payment Issues Helpline: <span className="font-mono">+91 8282071882</span>
-                      </p>
                     </div>
                     <select
                       aria-label="Payment method"
@@ -1442,7 +1419,7 @@ export function UniversityExamPortal({
           <footer className="rounded-xl border border-slate-200 bg-white px-5 py-4 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
               <span>
-                © 2026 Maulana Abul Kalam Azad University of Technology. All rights reserved.
+                © 2026 Edu Flow ERP. All rights reserved.
               </span>
               <span>
                 For the best view use Mozilla Firefox or Google Chrome browser.
@@ -1464,7 +1441,7 @@ export function UniversityExamPortal({
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
               <div>
                 <div className="text-xs font-medium text-sky-700 dark:text-sky-400">
-                  University Form Wizard · Session 2026-27
+                  University Form Wizard
                 </div>
                 <h3 className="mt-1 font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                   {activeForm.title}
